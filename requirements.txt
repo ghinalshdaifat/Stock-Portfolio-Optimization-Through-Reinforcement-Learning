@@ -1,0 +1,22 @@
+# Core data pipeline 
+yfinance>=0.2.40 # Market data (OHLCV + fundamentals)
+fredapi>=0.5.1 # FRED macroeconomic data
+ta>=0.11.0 # Technical analysis indicators (RSI, MACD, Bollinger, etc.)
+pandas>=2.0.0
+numpy>=1.26.0
+scikit-learn>=1.4.0 # MinMaxScaler for feature normalization
+
+# RL Environment 
+gymnasium>=0.29.0 # Gym interface (maintained fork of OpenAI Gym)
+
+# RL Algorithms (for teammates) 
+stable-baselines3>=2.3.0 # PPO and DQN implementations
+
+# Visualization & Notebooks 
+matplotlib>=3.8.0
+seaborn>=0.13.0
+jupyter>=1.0.0
+ipykernel>=6.29.0
+
+# Optional: faster data fetch 
+requests>=2.31.0
