@@ -135,11 +135,20 @@ def _fill_fundamental_nans(df: pd.DataFrame) -> pd.DataFrame:
 # Public API
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Quarterly fundamental columns sourced from yfinance financial statements.
+# Excluded when include_fundamentals=False — yfinance only returns 4-5 quarters
+# of history, which trims the dataset to ~190 days when included.
+_QUARTERLY_FUNDAMENTAL_COLS = [
+    "pe_ratio", "pb_ratio", "revenue_growth", "debt_to_equity"
+]
+
+
 def build_dataset(
-    tickers:   list[str] = TICKERS,
-    start:     str       = START_DATE,
-    end:       str       = END_DATE,
-    normalize: bool      = True,
+    tickers:              list[str] = TICKERS,
+    start:                str       = START_DATE,
+    end:                  str       = END_DATE,
+    normalize:            bool      = True,
+    include_fundamentals: bool      = True,
 ) -> dict[str, dict]:
     """
     Full end-to-end data pipeline.
@@ -173,24 +182,24 @@ def build_dataset(
     >>> datasets = build_dataset(tickers=["AAPL"], normalize=True)
     >>> print(datasets["AAPL"]["obs_dim"])   # e.g., 460 = 20 days × 23 features
     """
-    
     logger.info("=" * 60)
     logger.info("RL Portfolio Optimizer — Data Pipeline Starting")
+    logger.info(f"Mode: {chr(39)}WITH{chr(39) if True else chr(39)} quarterly fundamentals" if include_fundamentals else f"Mode: WITHOUT quarterly fundamentals (~452 days)")
     logger.info("=" * 60)
 
-    # Stage 1: Market data 
+    # ── Stage 1: Market data ──────────────────────────────────────────────────
     logger.info("[1/3] Downloading market data (OHLCV + time-varying fundamentals) ...")
     market_data = load_market_data(tickers=tickers, start=start, end=end)
 
-    # Stage 2: Technical indicators 
+    # ── Stage 2: Technical indicators ─────────────────────────────────────────
     logger.info("[2/3] Engineering technical indicators ...")
     enriched = engineer_features(market_data)
 
-    # Stage 3: Macro data 
+    # ── Stage 3: Macro data ───────────────────────────────────────────────────
     logger.info("[3/3] Downloading macro data from FRED ...")
     macro_df = fetch_macro_data(start=start, end=end)
 
-    # Merge, normalize, split
+    # ── Merge, normalize, split ───────────────────────────────────────────────
     datasets: dict[str, dict] = {}
     from config import WINDOW_SIZE
 
@@ -200,10 +209,21 @@ def build_dataset(
         # Attach macro columns aligned to this ticker's trading calendar
         df = _align_macro(df, macro_df)
 
-        # Impute NaN fundamentals (constant columns, so dropna would lose all rows)
-        df = _fill_fundamental_nans(df)
+        # Strip timezone info from the index.
+        # yfinance returns tz-aware timestamps (e.g. 2023-01-03 00:00:00-05:00).
+        # Comparing a tz-aware index against a plain date string like '2025-01-01'
+        # silently returns all-False, making train_df empty and every ticker get
+        # skipped.  Converting to tz-naive (date only) fixes the comparison.
+        df.index = df.index.tz_localize(None)
 
-        # Drop any remaining NaN rows (shouldn't be many at this point)
+        # Optionally drop quarterly fundamental columns BEFORE dropna().
+        # Without them, dataset spans ~452 days. With them, ~190 days.
+        if not include_fundamentals:
+            cols_to_drop = [c for c in _QUARTERLY_FUNDAMENTAL_COLS if c in df.columns]
+            df = df.drop(columns=cols_to_drop)
+
+        # Drop rows where ANY remaining feature is NaN — trims dataset start
+        # to first date all features have genuine observed values.
         df = df.dropna()
 
         if len(df) == 0:
@@ -211,7 +231,7 @@ def build_dataset(
             continue
 
         # Feature columns = everything except 'close'.
-        #   - 'close' is kept raw so the environment can compute P&L accurately.
+        # 'close' is kept raw so the environment can compute P&L accurately.
         feature_cols = [c for c in df.columns if c != "close"]
 
         if normalize:
@@ -219,24 +239,35 @@ def build_dataset(
         else:
             scaler = None
 
-        # Temporal train / test split
-        #   * Note: NEVER shuffle time-series data for RL — the agent must learn from
-        #   past data and be evaluated on future unseen data only.
-        n_train  = int(len(df) * TRAIN_SPLIT)
-        train_df = df.iloc[:n_train].copy()
-        test_df  = df.iloc[n_train:].copy()
+        # ── Date-based train / test split ────────────────────────────────────
+        # Split on TEST_START_DATE (2025-01-01) rather than a percentage.
+        # This ensures the test period is always exactly 2025 regardless of
+        # how many rows survive the dropna() trim — making the boundary
+        # explicit, reproducible, and meaningful across pipeline runs.
+        # The agent trains on 2023 + 2024 market conditions and is evaluated
+        # on a completely unseen 2025 — a clean out-of-sample setup.
+        from config import TEST_START_DATE
+        train_df = df[df.index < TEST_START_DATE].copy()
+        test_df  = df[df.index >= TEST_START_DATE].copy()
+
+        if len(train_df) == 0:
+            logger.warning(f"[{ticker}] No training rows before {TEST_START_DATE}; skipping.")
+            continue
+        if len(test_df) == 0:
+            logger.warning(f"[{ticker}] No test rows from {TEST_START_DATE} onward; skipping.")
 
         n_features = len(feature_cols)
         obs_dim    = WINDOW_SIZE * n_features
 
         datasets[ticker] = {
-            "df":           df,
-            "feature_cols": feature_cols,
-            "scaler":       scaler,
-            "train_df":     train_df,
-            "test_df":      test_df,
-            "n_features":   n_features,
-            "obs_dim":      obs_dim,
+            "df":                    df,
+            "feature_cols":          feature_cols,
+            "scaler":                scaler,
+            "train_df":              train_df,
+            "test_df":               test_df,
+            "n_features":            n_features,
+            "obs_dim":               obs_dim,
+            "include_fundamentals":  include_fundamentals,
         }
 
         logger.info(

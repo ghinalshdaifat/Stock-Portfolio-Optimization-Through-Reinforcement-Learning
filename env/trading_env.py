@@ -137,7 +137,7 @@ class PortfolioTradingEnv(gym.Env):
     ) -> None:
         super().__init__()
 
-        # Validate reward_fn early so teammates get a clear error message 
+        # Validate reward_fn early 
         valid_reward_fns = {"pnl", "sharpe", "drawdown"}
         if reward_fn not in valid_reward_fns:
             raise ValueError(

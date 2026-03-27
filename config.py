@@ -1,75 +1,94 @@
 """
 config.py
 ---------
-Central configuration for the RL Portfolio Optimization project
-    All hyperparameters, API keys, and global constants live here
-    * Note: modify this file rather than hardcoding values elsewhere    
+Central configuration for the RL Portfolio Optimization project.
+All hyperparameters, API keys, and global constants live here.
+Modify this file rather than hardcoding values elsewhere.
 """
 
-# Tickers 
-#   A diversified set of large-cap S&P 500 stocks across multiple sectors
-#   * Note: add or remove any yfinance-supported symbol; the pipeline handles any list
+# ── Tickers ───────────────────────────────────────────────────────────────────
+# A diversified set of large-cap S&P 500 stocks across multiple sectors.
+# Add or remove any yfinance-supported symbol; the pipeline handles any list.
 TICKERS: list[str] = [
-    "AAPL", # Technology
-    "MSFT", # Technology
-    "GOOGL", # Communication Services
-    "AMZN", # Consumer Discretionary
-    "NVDA", # Technology (Semiconductors)
-    "JPM", # Financials
-    "JNJ", # Healthcare
-    "XOM", # Energy
-    "V", # Financials (Payments)
-    "UNH", # Healthcare (Insurance)
+    "AAPL",   # Technology
+    "MSFT",   # Technology  
+    "GOOG",   # Communication Services (use GOOG not GOOGL — SimFin compatible)
+    "AMZN",   # Consumer Discretionary
+    "NVDA",   # Semiconductors
+    "JNJ",    # Healthcare
+    "XOM",    # Energy
+    "V",      # Financials (Payments)
+    "UNH",    # Healthcare (Insurance)
+    "PG",     # Consumer Staples — replaces JPM, SimFin compatible
 ]
 
-# Date Range 
-START_DATE: str = "2024-01-01"
+# ── Date Range ────────────────────────────────────────────────────────────────
+START_DATE: str = "2023-01-01"
 END_DATE: str   = "2025-12-31"
 
-# Train / Test Split 
-# Temporal split — no shuffling allowed (avoids look-ahead bias)
-TRAIN_SPLIT: float = 0.8 # 80% train, 20% out-of-sample test
+# ── Train / Test Split ────────────────────────────────────────────────────────
+# Date-based split — train on 2023 + 2024, test on 2025.
+# This is more rigorous than a percentage split for time-series data because
+# the boundary is fixed regardless of how many rows survive the dropna() trim.
+# The agent learns on two full years of market conditions and is evaluated on
+# a completely unseen year — a clean out-of-sample setup.
+TEST_START_DATE: str  = "2025-01-01"   # first date of the test period
+TRAIN_SPLIT: float    = 0.8            # kept for reference / legacy use
 
-# Environment Hyperparameters 
-WINDOW_SIZE: int = 20 # Rolling observation window (trading days)
-TRANSACTION_COST: float = 0.001 # 0.1% of trade value per transaction
-INITIAL_CAPITAL: float  = 100_000.0 # Starting portfolio cash in USD
+# ── Environment Hyperparameters ───────────────────────────────────────────────
+WINDOW_SIZE: int        = 20          # Rolling observation window (trading days)
+TRANSACTION_COST: float = 0.001       # 0.1 % of trade value per transaction
+INITIAL_CAPITAL: float  = 100_000.0   # Starting portfolio cash in USD
 
-# Reward Functions
-#   * Note: modify this when instantiating PortfolioTradingEnv
-#       Options: "pnl" | "sharpe" | "drawdown"
+# ── Reward Functions ──────────────────────────────────────────────────────────
+# Your teammates can toggle this when instantiating PortfolioTradingEnv.
+# Options: "pnl" | "sharpe" | "drawdown"
 REWARD_FUNCTION: str    = "sharpe"
 SHARPE_WINDOW: int      = 20    # Rolling window for Sharpe ratio calculation
 DRAWDOWN_PENALTY: float = 0.1   # Weight applied to drawdown penalty term
 
-# FRED API
-#   Free key at: https://fred.stlouisfed.org/docs/api/api_key.html
-#   Macro data if the key is not set, so everything still runs
+# ── SimFin API ────────────────────────────────────────────────────────────────
+# Free key at: https://simfin.com/api/v2/documentation
+# SimFin provides historical quarterly financial statements going back ~10 years
+# for all S&P 500 stocks — unlike yfinance which only returns the last 4-5
+# quarters.  This is used instead of yfinance for P/E, P/B, revenue growth,
+# and debt-to-equity, enabling the full 2023-2025 date range.
+SIMFIN_API_KEY: str = "22dcae1f-3b5f-42be-8817-1d4144cebdd0"
+
+# Local directory where SimFin caches bulk-downloaded data.
+# SimFin downloads full datasets in one shot and caches them locally —
+# subsequent pipeline runs load from disk (very fast, no API calls).
+SIMFIN_DATA_DIR: str = "~/simfin_data"
+
+# ── FRED API ──────────────────────────────────────────────────────────────────
+# Free key at: https://fred.stlouisfed.org/docs/api/api_key.html
+# Leave as-is during development — the pipeline falls back to zero-filled
+# macro data if the key is not set, so everything still runs.
 FRED_API_KEY: str = "2ef68d2ec22dc2b87a8a0fae890cd5a7"
 
 MACRO_SERIES: dict[str, str] = {
-    "vix": "VIXCLS", # CBOE Volatility Index
-    "t_bill_3m": "DTB3", # 3-Month Treasury Bill Rate
-    "treasury_10y": "DGS10", # 10-Year Treasury Yield
+    "vix":          "VIXCLS",   # CBOE Volatility Index
+    "t_bill_3m":    "DTB3",     # 3-Month Treasury Bill Rate
+    "treasury_10y": "DGS10",    # 10-Year Treasury Yield
 }
 
-# Technical Indicator Parameters 
-RSI_PERIOD: int = 14
-MACD_FAST: int = 12
-MACD_SLOW: int = 26
-MACD_SIGNAL: int = 9
-BOLLINGER_PERIOD: int = 20
-BOLLINGER_STD: int = 2
-SMA_PERIODS: list[int] = [20, 50]
-EMA_PERIOD: int = 20
+# ── Technical Indicator Parameters ───────────────────────────────────────────
+RSI_PERIOD:      int       = 14
+MACD_FAST:       int       = 12
+MACD_SLOW:       int       = 26
+MACD_SIGNAL:     int       = 9
+BOLLINGER_PERIOD:int       = 20
+BOLLINGER_STD:   int       = 2
+SMA_PERIODS:     list[int] = [20, 50]
+EMA_PERIOD:      int       = 20
 
-# Analyst Sentiment Encoding 
-#   yfinance returns recommendationKey as a string; we map it to an ordinal integer
+# ── Analyst Sentiment Encoding ────────────────────────────────────────────────
+# yfinance returns recommendationKey as a string; we map it to an ordinal integer.
 SENTIMENT_MAP: dict[str, int] = {
-    "strong_buy": 2,
-    "buy": 1,
-    "hold": 0,
-    "sell": -1,
+    "strong_buy":  2,
+    "buy":         1,
+    "hold":        0,
+    "sell":       -1,
     "strong_sell": -2,
-    "none": 0, # Fallback for tickers with no analyst coverage
+    "none":        0,   # fallback for tickers with no analyst coverage
 }
