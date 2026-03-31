@@ -7,30 +7,33 @@ Modify this file rather than hardcoding values elsewhere.
 """
 
 # ── Tickers ───────────────────────────────────────────────────────────────────
-# A diversified set of large-cap S&P 500 stocks across multiple sectors.
-# Add or remove any yfinance-supported symbol; the pipeline handles any list.
+# A widely diversified set of ~30 large-cap S&P 500 stocks across multiple sectors
+# to provide broad, mixed-reality market cycles for robust RL training.
 TICKERS: list[str] = [
-    "AAPL",   # Technology
-    "MSFT",   # Technology  
-    "GOOG",   # Communication Services (use GOOG not GOOGL — SimFin compatible)
-    "AMZN",   # Consumer Discretionary
-    "NVDA",   # Semiconductors
-    "JNJ",    # Healthcare
-    "XOM",    # Energy
-    "V",      # Financials (Payments)
-    "UNH",    # Healthcare (Insurance)
-    "PG",     # Consumer Staples — replaces JPM, SimFin compatible
+    # Technology / Communication
+    "AAPL", "MSFT", "GOOG", "NVDA", "META", "CSCO",
+    # Consumer Discretionary
+    "AMZN", "TSLA", "HD", "MCD", "SBUX",
+    # Healthcare
+    "JNJ", "UNH", "LLY", "PFE", "MRK",
+    # Financials (SimFin compatible)
+    "V", "MA", "JPM", "BAC", "MS",
+    # Consumer Staples
+    "PG", "KO", "WMT", "PEP",
+    # Energy / Industrials
+    "XOM", "CVX", "BA", "CAT"
 ]
 
 # ── Date Range ────────────────────────────────────────────────────────────────
-START_DATE: str = "2023-01-01"
+# Expanded to ~10 years of history to train across varied macro environments
+START_DATE: str = "2015-01-01"
 END_DATE: str   = "2025-12-31"
 
 # ── Train / Test Split ────────────────────────────────────────────────────────
-# Date-based split — train on 2023 + 2024, test on 2025.
+# Date-based split — train on 2015 through 2024, test on 2025.
 # This is more rigorous than a percentage split for time-series data because
 # the boundary is fixed regardless of how many rows survive the dropna() trim.
-# The agent learns on two full years of market conditions and is evaluated on
+# The agent learns on an entire decade of market conditions and is evaluated on
 # a completely unseen year — a clean out-of-sample setup.
 TEST_START_DATE: str  = "2025-01-01"   # first date of the test period
 TRAIN_SPLIT: float    = 0.8            # kept for reference / legacy use

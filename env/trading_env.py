@@ -12,10 +12,10 @@ MDP Formulation
     State  s_t : Flattened rolling window of normalized features.
                  shape = (WINDOW_SIZE × n_features,)  dtype = float32
 
-    Action a_t : Discrete(3)
-                   0 = SELL  — liquidate all shares immediately
-                   1 = HOLD  — do nothing this step
-                   2 = BUY   — invest all available cash immediately
+    Action a_t : Box(-1.0, 1.0, (1,))
+                   a > 0 = BUY  — invest a fraction `a` of available cash
+                   a = 0 = HOLD — do nothing this step
+                   a < 0 = SELL — liquidate a fraction `|a|` of held shares
 
     Reward r_t : Configurable.  Three reward functions are supported:
                    "pnl"      — raw single-step portfolio return
@@ -28,9 +28,9 @@ MDP Formulation
 Trading Mechanics
 -----------------
 - The agent trades a single asset (one env instance per ticker).
-- BUY  : spends *all* cash to purchase as many fractional shares as possible.
-- SELL : liquidates *all* held shares back to cash.
-- HOLD : no trade; portfolio value changes only through price movement.
+- BUY (a > 0): spends fraction `a` of cash to purchase fractional shares.
+- SELL (a < 0): liquidates fraction `|a|` of held shares back to cash.
+- HOLD (a = 0): no trade; portfolio value changes only through price movement.
 - Every trade incurs a transaction cost equal to TRANSACTION_COST × trade_value,
   which discourages excessive churning (especially relevant for the raw P&L reward).
 
@@ -174,8 +174,8 @@ class PortfolioTradingEnv(gym.Env):
             dtype = np.float32,
         )
 
-        # Action: 0 = Sell, 1 = Hold, 2 = Buy
-        self.action_space = spaces.Discrete(3)
+        # Action: Box(-1.0, 1.0, shape=(1,)) for fractional trading
+        self.action_space = spaces.Box(-1.0, 1.0, shape=(1,), dtype=np.float32)
 
         # Episode state (initialised properly in reset())
         self._current_step:      int   = self.window_size
@@ -304,15 +304,15 @@ class PortfolioTradingEnv(gym.Env):
 
     def step(
         self,
-        action: int,
+        action: np.ndarray,
     ) -> tuple[np.ndarray, float, bool, bool, dict]:
         """
         Executes one trading step.
 
         Parameters
         ----------
-        action : int
-            0 = SELL, 1 = HOLD, 2 = BUY  (see action constants at top of file)
+        action : np.ndarray
+            a_t in [-1, 1]. a_t > 0 buys, a_t < 0 sells.
 
         Returns
         -------
@@ -322,8 +322,9 @@ class PortfolioTradingEnv(gym.Env):
         truncated   : bool         — always False (no time-limit truncation)
         info        : dict         — diagnostic info for logging / evaluation
         """
-        assert self.action_space.contains(action), \
-            f"Invalid action {action}. Must be one of {{0, 1, 2}}."
+        # Ensure action is valid and extract the float value
+        action = np.clip(action, self.action_space.low, self.action_space.high)
+        a = float(action[0])
 
         # Portfolio value before trade
         prev_value    = self._portfolio_value_now()
@@ -331,29 +332,33 @@ class PortfolioTradingEnv(gym.Env):
         trade_cost    = 0.0
 
         # Execute trade
-        if action == BUY and self._cash > 0.0:
-            # Spend all available cash; fractional shares are allowed.
-            shares_bought     = self._cash / current_price
+        if a > 0 and self._cash > 0.0:
+            # Spend fraction `a` of available cash; fractional shares are allowed.
+            cash_to_spend     = a * self._cash
+            shares_bought     = cash_to_spend / (current_price * (1 + self.transaction_cost))
             cost              = shares_bought * current_price * self.transaction_cost
             self._shares_held += shares_bought
-            self._cash        -= (shares_bought * current_price + cost)
+            self._cash        -= cash_to_spend
             trade_cost         = cost
             self._position     = BUY
             self._n_trades    += 1
             self._total_trade_cost += cost
 
-        elif action == SELL and self._shares_held > 0.0:
-            # Liquidate everything.
-            proceeds          = self._shares_held * current_price
+        elif a < 0 and self._shares_held > 0.0:
+            # Liquidate fraction `|a|` of held shares.
+            fraction_to_sell  = abs(a)
+            shares_to_sell    = fraction_to_sell * self._shares_held
+            proceeds          = shares_to_sell * current_price
             cost              = proceeds * self.transaction_cost
             self._cash        += (proceeds - cost)
-            self._shares_held  = 0.0
+            self._shares_held -= shares_to_sell
             trade_cost         = cost
             self._position     = SELL
             self._n_trades    += 1
             self._total_trade_cost += cost
-
-        # HOLD: no trade, no cost.
+        else:
+            # HOLD: no trade, no cost.
+            self._position = HOLD
 
         # Advance time 
         self._current_step += 1
@@ -387,7 +392,7 @@ class PortfolioTradingEnv(gym.Env):
         info = {
             # Step-level
             "step":            self._current_step,
-            "action":          ACTION_NAMES[action],
+            "action":          a,
             "current_price":   current_price,
             "trade_cost":      trade_cost,
             "position":        ACTION_NAMES[self._position],
