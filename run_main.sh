@@ -13,7 +13,14 @@ source /share/apps/anaconda3/2025.06/etc/profile.d/conda.sh
 export CONDA_ENVS_PATH=/scratch/hy1331/.conda/envs
 
 conda activate rl_env
-pip install -r requirements.txt
+
+# Set up scratch temporary directories so pip doesn't run out of space on /tmp or user home
+export TMPDIR=/scratch/hy1331/tmp
+export PIP_CACHE_DIR=/scratch/hy1331/.cache/pip
+mkdir -p $TMPDIR $PIP_CACHE_DIR
+
+# Install with --no-cache-dir to prevent writing large wheel downloads to the disk
+pip install --no-cache-dir -r requirements.txt
 
 # The cached simfin data only contains free 5-year limit, let's delete it so it pulls again with the valid api key (10 years)
 rm -rf ~/simfin_data/
