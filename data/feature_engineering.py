@@ -111,9 +111,15 @@ def add_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
     df["bb_lower"]  = bb_ind.bollinger_lband()
     df["bb_width"]  = bb_ind.bollinger_wband()   # Percentage bandwidth
 
+    ta_cols = [
+        "rsi", "macd", "macd_signal", "macd_diff",
+        "bb_upper", "bb_middle", "bb_lower", "bb_width",
+        f"ema_{EMA_PERIOD}"
+    ] + [f"sma_{p}" for p in SMA_PERIODS]
+
     # Drop warm-up rows 
     n_before = len(df)
-    df = df.dropna()
+    df = df.dropna(subset=ta_cols)
     n_dropped = n_before - len(df)
     if n_dropped > 0:
         logger.debug(

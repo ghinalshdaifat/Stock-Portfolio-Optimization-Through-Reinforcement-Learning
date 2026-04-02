@@ -13,5 +13,8 @@ source /share/apps/anaconda3/2025.06/etc/profile.d/conda.sh
 export CONDA_ENVS_PATH=/scratch/hy1331/.conda/envs
 
 conda create -n rl_env python=3.10 -y
-source activate rl_env
+conda activate rl_env
 pip install -r requirements.txt
+
+pip install ipykernel
+python -m ipykernel install --user --name rl_env --display-name "Python (rl_env)"
