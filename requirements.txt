@@ -12,6 +12,8 @@ gymnasium>=0.29.0 # Gym interface (maintained fork of OpenAI Gym)
 
 # RL Algorithms (for teammates) 
 stable-baselines3>=2.3.0  # PPO and DQN implementations
+stable-baselines3[extra]>=2.3.0
+tensorboard>=2.0.0
 
 # Visualization & Notebooks 
 matplotlib>=3.8.0
