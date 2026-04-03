@@ -127,7 +127,7 @@ class PortfolioTradingEnv(gym.Env):
 
     def __init__(
         self,
-        df:               pd.DataFrame,
+        dfs:              dict[str, pd.DataFrame],
         feature_cols:     list[str],
         window_size:      int   = WINDOW_SIZE,
         initial_capital:  float = INITIAL_CAPITAL,
@@ -145,14 +145,31 @@ class PortfolioTradingEnv(gym.Env):
                 f"Choose from: {valid_reward_fns}"
             )
 
-        # Store data 
-        self.df              = df.reset_index(drop=True)
-        self.feature_cols    = feature_cols
-        self.n_features      = len(feature_cols)
+        self.feature_cols = feature_cols
+        self.n_features   = len(feature_cols)
+
+        # Align all dataframes by inner join on index
+        common_index = None
+        for df in dfs.values():
+            if common_index is None:
+                common_index = df.index
+            else:
+                common_index = common_index.intersection(df.index)
+        
+        self.tickers = list(dfs.keys())
+        self.n_assets = len(self.tickers)
+        
+        aligned_dfs = [dfs[tic].loc[common_index].reset_index(drop=True) for tic in self.tickers]
+        self.steps = len(common_index)
+        if self.steps == 0:
+            raise ValueError("No overlapping dates found in the provided DataFrames.")
 
         # Pre-extract arrays for fast NumPy indexing at every step
-        self.close_prices    = self.df["close"].to_numpy(dtype=np.float32)
-        self.feature_matrix  = self.df[feature_cols].to_numpy(dtype=np.float32)
+        # close_prices: (n_steps, n_assets)
+        self.close_prices = np.stack([df["close"].to_numpy(dtype=np.float32) for df in aligned_dfs], axis=1)
+        
+        # feature_matrix: (n_steps, n_assets, n_features)
+        self.feature_matrix = np.stack([df[feature_cols].to_numpy(dtype=np.float32) for df in aligned_dfs], axis=1)
 
         # Hyperparameters
         self.window_size      = window_size
@@ -162,11 +179,9 @@ class PortfolioTradingEnv(gym.Env):
         self.render_mode      = render_mode
 
         # Gymnasium Spaces
-        #   - Observation: flattened (window_size × n_features,) vector.
-        #   - Using Box with (-inf, +inf) bounds because features are min-max
-        #   normalized to [0, 1] during preprocessing, but we leave bounds open
-        #   to avoid errors if test data falls slightly outside the training range.
-        obs_dim = self.window_size * self.n_features
+        #   - Observation: flattened (window_size × n_assets × n_features,) vector.
+        obs_dim = self.window_size * self.n_assets * self.n_features
+        self.obs_dim = obs_dim
         self.observation_space = spaces.Box(
             low   = -np.inf,
             high  =  np.inf,
@@ -174,26 +189,25 @@ class PortfolioTradingEnv(gym.Env):
             dtype = np.float32,
         )
 
-        # Action: Box(-1.0, 1.0, shape=(1,)) for fractional trading
-        self.action_space = spaces.Box(-1.0, 1.0, shape=(1,), dtype=np.float32)
+        # Action: Box(-1.0, 1.0, shape=(n_assets,)) for fractional trading across portfolio
+        self.action_space = spaces.Box(-1.0, 1.0, shape=(self.n_assets,), dtype=np.float32)
 
-        # Episode state (initialised properly in reset())
+        # Episode state
         self._current_step:      int   = self.window_size
         self._cash:              float = self.initial_capital
-        self._shares_held:       float = 0.0
+        self._shares_held:       np.ndarray = np.zeros(self.n_assets, dtype=np.float32)
         self._portfolio_value:   float = self.initial_capital
         self._peak_value:        float = self.initial_capital
-        self._position:          int   = HOLD
         self._return_history:    deque = deque(maxlen=SHARPE_WINDOW)
 
-        # Metric accumulators (reset each episode; exposed via info dict)
+        # Metric accumulators
         self._n_trades:          int   = 0
         self._total_trade_cost:  float = 0.0
         self._episode_returns:   list  = []
 
         logger.info(
             f"PortfolioTradingEnv ready — "
-            f"steps={len(self.df)} | features={self.n_features} | "
+            f"assets={self.n_assets} | steps={self.steps} | features={self.n_features} | "
             f"obs_dim={obs_dim} | reward_fn='{self.reward_fn}'"
         )
 
@@ -205,46 +219,23 @@ class PortfolioTradingEnv(gym.Env):
         """
         Returns the current observation: a flattened window of feature rows.
 
-        Shape: (window_size × n_features,) = (obs_dim,)
+        Shape: (window_size × n_assets × n_features,) = (obs_dim,)
 
         We slice [current_step - window_size : current_step] from the
         pre-extracted feature_matrix for O(1) array slicing.
         """
-        start = self._current_step - self.window_size
-        end   = self._current_step
-        window = self.feature_matrix[start:end]   # (window_size, n_features)
-        return window.flatten()                    # (window_size * n_features,)
+        start  = self._current_step - self.window_size
+        end    = self._current_step
+        window = self.feature_matrix[start:end]   # (window_size, n_assets, n_features)
+        return window.flatten()
 
     def _portfolio_value_now(self) -> float:
         """Current total portfolio value = cash + market value of held shares."""
-        price = float(self.close_prices[self._current_step])
-        return self._cash + self._shares_held * price
+        prices = self.close_prices[self._current_step]
+        return float(self._cash + np.sum(self._shares_held * prices))
 
     def _compute_reward(self, prev_value: float, curr_value: float) -> float:
-        """
-        Computes the step reward according to self.reward_fn.
-
-        All three variants are implemented here so your teammates can toggle
-        between them by simply changing reward_fn when constructing the env.
-
-        "pnl"
-            Raw single-step fractional return.
-            r_t = (V_t − V_{t-1}) / V_{t-1}
-            Pro: simple, interpretable.
-            Con: encourages excessive risk-taking; high variance policy gradients.
-
-        "sharpe"
-            Rolling Sharpe ratio over the last SHARPE_WINDOW returns.
-            r_t = mean(R) / std(R)   where R = recent return history
-            Pro: penalizes volatility → more stable, risk-adjusted policies.
-            Con: requires enough history to be meaningful; slow to start.
-
-        "drawdown"
-            P&L penalized by the current drawdown fraction from the episode peak.
-            r_t = step_return − DRAWDOWN_PENALTY × drawdown
-            Pro: explicitly discourages catastrophic losses.
-            Con: may be overly conservative in trending markets.
-        """
+        """Computes step reward"""
         step_return = (curr_value - prev_value) / (prev_value + 1e-9)
         self._return_history.append(step_return)
         self._episode_returns.append(step_return)
@@ -272,204 +263,152 @@ class PortfolioTradingEnv(gym.Env):
 
     def reset(
         self,
-        seed:    Optional[int]  = None,
-        options: Optional[dict] = None,
+        seed:    float = None,
+        options: dict = None,
     ) -> tuple[np.ndarray, dict]:
-        """
-        Resets the environment to the beginning of the episode.
-
-        Always call reset() before starting a new rollout, and also at the
-        start of evaluation.  Passes seed to the parent class so that
-        action_space.sample() is reproducible.
-
-        Returns
-        -------
-        observation : np.ndarray   shape (obs_dim,)
-        info        : dict         empty dict on reset
-        """
+        """Resets the environment to the beginning of the episode."""
         super().reset(seed=seed)
 
         self._current_step     = self.window_size  # first valid obs index
-        self._cash             = self.initial_capital
-        self._shares_held      = 0.0
+        self._cash             = float(self.initial_capital)
+        self._shares_held      = np.zeros(self.n_assets, dtype=np.float32)
         self._portfolio_value  = self.initial_capital
         self._peak_value       = self.initial_capital
-        self._position         = HOLD
+        self._return_history.clear()
+        
         self._n_trades         = 0
         self._total_trade_cost = 0.0
         self._episode_returns  = []
-        self._return_history.clear()
 
         return self._get_observation(), {}
 
-    def step(
-        self,
-        action: np.ndarray,
-    ) -> tuple[np.ndarray, float, bool, bool, dict]:
+    def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
         """
-        Executes one trading step.
+        Takes a continuous action vector, executes trades, and advances one day.
 
-        Parameters
-        ----------
-        action : np.ndarray
-            a_t in [-1, 1]. a_t > 0 buys, a_t < 0 sells.
-
-        Returns
-        -------
-        observation : np.ndarray   — next observation vector, shape (obs_dim,)
-        reward      : float        — step reward
-        terminated  : bool         — True at the last data row (end of episode)
-        truncated   : bool         — always False (no time-limit truncation)
-        info        : dict         — diagnostic info for logging / evaluation
+        The action space is Box(-1, 1, shape=(n_assets,)). Mapping:
+          action < 0  => SELL |action|% of current held shares for that asset
+          action == 0 => HOLD
+          action > 0  => BUY amount. If sum(buy_actions) > 1, normalized.
         """
-        # Ensure action is valid and extract the float value
-        action = np.clip(action, self.action_space.low, self.action_space.high)
-        a = float(action[0])
+        # 1. State before action
+        prev_value = self._portfolio_value_now()
+        prices     = self.close_prices[self._current_step]
+        actions    = np.clip(action, -1.0, 1.0)
 
-        # Portfolio value before trade
-        prev_value    = self._portfolio_value_now()
-        current_price = float(self.close_prices[self._current_step])
-        trade_cost    = 0.0
+        # 2. Execute Action
+        # Sells first (frees up cash)
+        for i, a in enumerate(actions):
+            if a < 0:
+                fraction = abs(a)
+                shares_to_sell = self._shares_held[i] * fraction
 
-        # Execute trade
-        if a > 0 and self._cash > 0.0:
-            # Spend fraction `a` of available cash; fractional shares are allowed.
-            cash_to_spend     = a * self._cash
-            shares_bought     = cash_to_spend / (current_price * (1 + self.transaction_cost))
-            cost              = shares_bought * current_price * self.transaction_cost
-            self._shares_held += shares_bought
-            self._cash        -= cash_to_spend
-            trade_cost         = cost
-            self._position     = BUY
-            self._n_trades    += 1
-            self._total_trade_cost += cost
+                if shares_to_sell > 0:
+                    trade_value = shares_to_sell * prices[i]
+                    fee         = trade_value * self.transaction_cost
+                    self._cash             += (trade_value - fee)
+                    self._shares_held[i]   -= shares_to_sell
+                    self._n_trades         += 1
+                    self._total_trade_cost += fee
 
-        elif a < 0 and self._shares_held > 0.0:
-            # Liquidate fraction `|a|` of held shares.
-            fraction_to_sell  = abs(a)
-            shares_to_sell    = fraction_to_sell * self._shares_held
-            proceeds          = shares_to_sell * current_price
-            cost              = proceeds * self.transaction_cost
-            self._cash        += (proceeds - cost)
-            self._shares_held -= shares_to_sell
-            trade_cost         = cost
-            self._position     = SELL
-            self._n_trades    += 1
-            self._total_trade_cost += cost
-        else:
-            # HOLD: no trade, no cost.
-            self._position = HOLD
+        # Buys second
+        buy_fractions = np.maximum(actions, 0.0)
+        total_buy_fraction = np.sum(buy_fractions)
+        if total_buy_fraction > 1.0:
+            buy_fractions /= total_buy_fraction
 
-        # Advance time 
+        cash_to_spend = self._cash
+        for i, a in enumerate(buy_fractions):
+            if a > 0:
+                spend_amount = cash_to_spend * a
+                if spend_amount > 0:
+                    shares_to_buy = spend_amount / (prices[i] * (1 + self.transaction_cost))
+                    trade_value   = shares_to_buy * prices[i]
+                    fee           = trade_value * self.transaction_cost
+
+                    self._cash             -= (trade_value + fee)
+                    self._shares_held[i]   += shares_to_buy
+                    self._n_trades         += 1
+                    self._total_trade_cost += fee
+
+        # 3. Advance time
         self._current_step += 1
-        terminated = self._current_step >= len(self.df) - 1
 
-        # Compute reward 
-        curr_value            = self._portfolio_value_now()
+        # 4. Check termination
+        # Episode ends when we run out of data
+        terminated = bool(self._current_step >= self.steps - 1)
+        truncated  = False
+
+        # 5. Compute new state & reward
+        curr_value = self._portfolio_value_now()
+        reward     = self._compute_reward(prev_value, curr_value)
+        obs        = self._get_observation()
+
         self._portfolio_value = curr_value
-        reward                = self._compute_reward(prev_value, curr_value)
-
-        # Build observation
-        if not terminated:
-            obs = self._get_observation()
-        else:
-            # Return a zero vector on the terminal step — the agent won't use it,
-            # but Gymnasium requires a valid observation regardless.
-            obs = np.zeros(self.observation_space.shape, dtype=np.float32)
-
-        # Compute episode-level metrics for the info dict
-        total_return = (curr_value - self.initial_capital) / self.initial_capital
-
-        ep_returns   = np.array(self._episode_returns, dtype=np.float64)
-        sharpe_ratio = (
-            float(ep_returns.mean() / (ep_returns.std() + 1e-9))
-            if len(ep_returns) > 1 else 0.0
-        )
-        max_drawdown = (
-            float((self._peak_value - curr_value) / (self._peak_value + 1e-9))
-        )
 
         info = {
-            # Step-level
-            "step":            self._current_step,
-            "action":          a,
-            "current_price":   current_price,
-            "trade_cost":      trade_cost,
-            "position":        ACTION_NAMES[self._position],
-            # Portfolio state
-            "cash":            self._cash,
-            "shares_held":     self._shares_held,
-            "portfolio_value": curr_value,
-            # Episode-level accumulators
-            "total_return":    total_return,
-            "sharpe_ratio":    sharpe_ratio,
-            "max_drawdown":    max_drawdown,
-            "n_trades":        self._n_trades,
-            "total_trade_cost":self._total_trade_cost,
+            "step":             self._current_step,
+            "portfolio_value":  float(curr_value),
+            "cash":             float(self._cash),
+            "reward":           float(reward),
+            "action":           actions.tolist(),
         }
 
-        if self.render_mode == "human":
-            self.render()
+        # If done, attach episode-level summary metrics
+        if terminated:
+            ep_return = (curr_value - self.initial_capital) / self.initial_capital
+            returns_arr = np.array(self._episode_returns, dtype=np.float64)
+            sharpe = 0.0
+            if len(returns_arr) > 1 and returns_arr.std() > 0:
+                sharpe = np.sqrt(252) * float(returns_arr.mean() / returns_arr.std())
+                
+            peak = float(self.initial_capital)
+            max_dd = 0.0
+            pv = self.initial_capital
+            for step_ret in self._episode_returns:
+                pv *= (1 + step_ret)
+                peak = max(peak, pv)
+                dd = (peak - pv) / peak
+                max_dd = max(max_dd, dd)
 
-        return obs, float(reward), terminated, False, info
+            info["total_return"] = ep_return
+            info["sharpe_ratio"] = sharpe
+            info["max_drawdown"] = max_dd
+            info["total_trades"] = self._n_trades
+            info["total_fees"]   = self._total_trade_cost
+
+        return obs, reward, terminated, truncated, info
 
     def render(self) -> None:
-        """Prints a one-line episode summary to stdout."""
-        price = float(self.close_prices[self._current_step - 1])
-        pv    = self._portfolio_value
-        total_return = (pv - self.initial_capital) / self.initial_capital * 100
-        print(
-            f"Step {self._current_step - 1:4d} | "
-            f"Price ${price:9.2f} | "
-            f"Portfolio ${pv:12.2f} | "
-            f"Cash ${self._cash:10.2f} | "
-            f"Shares {self._shares_held:8.4f} | "
-            f"Pos: {ACTION_NAMES[self._position]:4s} | "
-            f"Return {total_return:+.2f}%"
-        )
+        pass
 
     def close(self) -> None:
-        """No external resources to release."""
         pass
 
     # ─────────────────────────────────────────────────────────────────────────
-    # Utility methods (for future evaluation scripts)
+    # Static Utils
     # ─────────────────────────────────────────────────────────────────────────
-
-    @property
-    def obs_dim(self) -> int:
-        """Total observation vector length = window_size × n_features."""
-        return self.window_size * self.n_features
 
     @staticmethod
     def compute_buy_and_hold(
-        close_prices:    np.ndarray,
-        initial_capital: float = INITIAL_CAPITAL,
-        transaction_cost:float = TRANSACTION_COST,
+        close_prices:     np.ndarray,
+        initial_capital:  float,
+        transaction_cost: float,
     ) -> float:
         """
-        Computes the final portfolio value for a buy-and-hold baseline.
-
-        Buys at the first price and holds until the last price, applying a
-        single round-trip transaction cost.
-
-        Parameters
-        ----------
-        close_prices : np.ndarray
-            Full close price array for the evaluation period.
-        initial_capital : float
-        transaction_cost : float
-
-        Returns
-        -------
-        float
-            Final portfolio value after buy-and-hold.
+        Utility to calculate terminal value of buy-and-hold strategy for a portfolio.
+        Spends all initial capital equally across assets on step 0.
+        close_prices shape: (n_steps, n_assets) or (n_steps,)
         """
-        buy_price    = close_prices[0]
-        sell_price   = close_prices[-1]
-        shares       = initial_capital / buy_price
-        buy_cost     = shares * buy_price * transaction_cost
-        shares_net   = (initial_capital - buy_cost) / buy_price
-        sell_proceeds = shares_net * sell_price
-        sell_cost     = sell_proceeds * transaction_cost
-        return sell_proceeds - sell_cost
+        if close_prices.ndim == 1:
+            close_prices = close_prices.reshape(-1, 1)
+
+        n_assets = close_prices.shape[1]
+        capital_per_asset = initial_capital / n_assets
+
+        initial_prices = close_prices[0]
+        final_prices   = close_prices[-1]
+
+        shares = capital_per_asset / (initial_prices * (1.0 + transaction_cost))
+        final_value = np.sum(shares * final_prices)
+        return float(final_value)

@@ -43,9 +43,10 @@ def _make_synthetic_df(n_rows: int = 100, n_extra_features: int = 5) -> tuple:
 @pytest.fixture
 def env():
     """Default environment with synthetic data."""
-    df, feature_cols = _make_synthetic_df(n_rows=100)
+    df1, feature_cols = _make_synthetic_df(n_rows=100)
+    df2, _ = _make_synthetic_df(n_rows=100)
     return PortfolioTradingEnv(
-        df=df,
+        dfs={"A": df1, "B": df2},
         feature_cols=feature_cols,
         window_size=10,
         reward_fn="sharpe",
@@ -73,7 +74,7 @@ class TestObservationSpace:
 class TestStep:
     def test_step_returns_correct_types(self, env):
         env.reset()
-        obs, reward, terminated, truncated, info = env.step(HOLD)
+        obs, reward, terminated, truncated, info = env.step(np.zeros(2))
         assert isinstance(obs, np.ndarray)
         assert isinstance(reward, float)
         assert isinstance(terminated, bool)
@@ -83,7 +84,7 @@ class TestStep:
     def test_truncated_always_false(self, env):
         env.reset()
         for _ in range(5):
-            _, _, terminated, truncated, _ = env.step(HOLD)
+            _, _, terminated, truncated, _ = env.step(np.zeros(2))
             assert not truncated
             if terminated:
                 break
@@ -93,9 +94,9 @@ class TestStep:
         env.reset()
         done = False
         steps = 0
-        max_steps = len(env.df) + 10  # should never reach this
+        max_steps = env.steps + 10  # should never reach this
         while not done and steps < max_steps:
-            _, _, terminated, truncated, _ = env.step(HOLD)
+            _, _, terminated, truncated, _ = env.step(np.zeros(2))
             done = terminated or truncated
             steps += 1
         assert done, "Episode never terminated."
@@ -105,27 +106,27 @@ class TestPortfolioMechanics:
     def test_buy_reduces_cash(self, env):
         env.reset()
         cash_before = env._cash
-        env.step(BUY)
-        assert env._cash < cash_before or env._shares_held > 0
+        env.step(np.ones(2) * 0.5)
+        assert env._cash < cash_before or np.any(env._shares_held > 0)
 
     def test_sell_after_buy_restores_cash(self, env):
         env.reset()
-        env.step(BUY)
-        shares_after_buy = env._shares_held
-        env.step(SELL)
-        assert env._shares_held == 0.0
+        env.step(np.ones(2) * 0.5)
+        shares_after_buy = env._shares_held.copy()
+        env.step(np.ones(2) * -1.0) # Sell all
+        assert np.all(env._shares_held == 0.0)
         assert env._cash > 0.0
 
     def test_hold_does_not_change_position(self, env):
         env.reset()
-        env.step(BUY)
-        shares_before = env._shares_held
-        env.step(HOLD)
-        assert env._shares_held == shares_before
+        env.step(np.ones(2) * 0.5)
+        shares_before = env._shares_held.copy()
+        env.step(np.zeros(2))
+        np.testing.assert_array_equal(env._shares_held, shares_before)
 
     def test_portfolio_value_tracked(self, env):
         env.reset()
-        _, _, _, _, info = env.step(BUY)
+        _, _, _, _, info = env.step(np.ones(2) * 0.5)
         assert "portfolio_value" in info
         assert info["portfolio_value"] > 0
 
@@ -135,10 +136,11 @@ class TestRewardFunctions:
     def test_reward_is_finite(self, reward_fn):
         df, feature_cols = _make_synthetic_df(n_rows=100)
         env = PortfolioTradingEnv(
-            df=df, feature_cols=feature_cols, window_size=10, reward_fn=reward_fn
+            dfs={"A": df}, feature_cols=feature_cols, window_size=10, reward_fn=reward_fn
         )
         env.reset()
-        for action in [BUY, HOLD, HOLD, SELL, HOLD]:
+        actions = [np.array([val]) for val in [0.5, 0.0, 0.0, -0.5, 0.0]]
+        for action in actions:
             _, reward, terminated, _, _ = env.step(action)
             assert np.isfinite(reward), f"Reward is not finite: {reward}"
             if terminated:
@@ -148,7 +150,7 @@ class TestRewardFunctions:
         df, feature_cols = _make_synthetic_df()
         with pytest.raises(ValueError, match="reward_fn"):
             PortfolioTradingEnv(
-                df=df, feature_cols=feature_cols, reward_fn="invalid_fn"
+                dfs={"A": df}, feature_cols=feature_cols, reward_fn="invalid_fn"
             )
 
 

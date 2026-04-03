@@ -1,6 +1,4 @@
-
-
-    print("--- 8. Generating Plots ---")
+print("--- 8. Generating Plots ---")
     PLOT_DIR = os.path.join(SAVE_DIR, "plots")
     os.makedirs(PLOT_DIR, exist_ok=True)
 
@@ -207,8 +205,11 @@
     plt.tight_layout()
     plt.savefig(os.path.join(PLOT_DIR, f"plot_1.png"))
     plt.close()
-    # Reshape flattened obs → (window_size, n_features) for visualization
-    obs_2d = obs.reshape(config.WINDOW_SIZE, data["n_features"])
+    # Reshape flattened obs → (window_size, n_assets, n_features) for visualization
+    n_assets = len(dfs) if 'dfs' in locals() else 1
+    obs_3d = obs.reshape(config.WINDOW_SIZE, n_assets, data["n_features"])
+    # For visualization, you might want to select a specific asset (e.g., the first one):
+    obs_2d = obs_3d[:, 0, :]
     
     fig, ax = plt.subplots(figsize=(14, 6))
     im = ax.imshow(obs_2d.T, aspect="auto", cmap="viridis", interpolation="nearest")

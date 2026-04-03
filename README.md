@@ -69,3 +69,26 @@ Check the generated results in:
 - `/data/saved/full/` (Clean technical/macro datasets)
 - `/data/saved/fund/` (Rich datasets including fundamentals)
 - `/data/saved/plots/` (Visualizations)
+
+## 🆕 Multi-Asset Portfolio Support
+
+- The environment (`env/trading_env.py`) now natively supports **multi-asset trading**. The agent observes all available tickers at each step and can buy, sell, or hold any combination of assets simultaneously.
+- The action space is a vector of size $N$ (number of assets), where each entry represents the buy/sell/hold action for a specific stock. The environment handles fractional trading, cash management, and transaction costs for the entire portfolio.
+- All baselines and plotting code in `main.py` have been updated to work with the new multi-asset state and action spaces.
+- Example usage for multi-asset training:
+
+```python
+# Prepare a dict of DataFrames for all tickers
+dfs = {ticker: d["train_df"] for ticker, d in datasets.items()}
+feature_cols = datasets[FOCUS_TICKER]["feature_cols"]
+
+# Create the multi-asset environment
+train_env = PortfolioTradingEnv(
+    dfs=dfs,
+    feature_cols=feature_cols,
+    reward_fn="sharpe",
+)
+```
+
+- The observation returned by the environment is now shaped as `(window_size, n_assets, n_features)` (flattened for the agent), and the action space is `Box(-1, 1, shape=(n_assets,))`.
+- All plotting and analysis code has been updated to handle the new observation and action shapes.

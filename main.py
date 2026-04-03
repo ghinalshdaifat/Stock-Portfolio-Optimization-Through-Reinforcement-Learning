@@ -134,10 +134,12 @@ def main():
     print("All clean ✓\n" if all_clean else "⚠ Some NaNs remain\n")
 
     print("--- 5. Gym Environment Smoke-Test ---")
-    data = datasets[FOCUS_TICKER]
+    dfs = {ticker: d["train_df"] for ticker, d in datasets.items()}
+    feature_cols = datasets[FOCUS_TICKER]["feature_cols"]
+    
     train_env = PortfolioTradingEnv(
-        df           = data["train_df"],
-        feature_cols = data["feature_cols"],
+        dfs          = dfs,
+        feature_cols = feature_cols,
         reward_fn    = "sharpe",
     )
     
@@ -441,9 +443,12 @@ def main():
     plt.tight_layout()
     plt.savefig(os.path.join(SAVE_DIR, 'plots', f'plot_7.png'))
     plt.close()
-    # Reshape flattened obs → (window_size, n_features) for visualization
+    # Reshape flattened obs → (window_size, n_assets, n_features) for visualization
     obs, _ = train_env.reset()
-    obs_2d = obs.reshape(config.WINDOW_SIZE, data["n_features"])
+    n_assets = len(dfs)
+    obs_3d = obs.reshape(config.WINDOW_SIZE, n_assets, data["n_features"])
+    # For visualization, select the first asset (index 0)
+    obs_2d = obs_3d[:, 0, :]
     
     fig, ax = plt.subplots(figsize=(14, 6))
     im = ax.imshow(obs_2d.T, aspect="auto", cmap="viridis", interpolation="nearest")
