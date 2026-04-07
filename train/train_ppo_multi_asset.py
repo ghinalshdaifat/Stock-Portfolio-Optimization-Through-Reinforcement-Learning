@@ -45,13 +45,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config import TICKERS, WINDOW_SIZE, INITIAL_CAPITAL, TRANSACTION_COST
 from env.trading_env import PortfolioTradingEnv
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
-logger = logging.getLogger(__name__)
-
-# ── Paths ─────────────────────────────────────────────────────────────────────
 REPO_ROOT   = Path(__file__).resolve().parent.parent
 DATA_DIR    = REPO_ROOT / "data" / "saved" / "full"
 RESULTS_DIR = REPO_ROOT / "results" / "ppo_multi"
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+def setup_logging() -> logging.Logger:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = RESULTS_DIR / f"train_{time.strftime('%Y%m%d_%H%M%S')}.txt"
+    fmt = "%(asctime)s | %(levelname)s | %(message)s"
+    datefmt = "%Y-%m-%d %H:%M:%S"
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format=fmt,
+        datefmt=datefmt,
+        handlers=[
+            logging.StreamHandler(),
+            logging.FileHandler(log_path, encoding="utf-8"),
+        ],
+    )
+    log = logging.getLogger(__name__)
+    log.info(f"Logging to {log_path}")
+    return log
+
+logger = setup_logging()
 
 REWARD_FUNCTIONS = ["pnl", "sharpe", "drawdown"]
 

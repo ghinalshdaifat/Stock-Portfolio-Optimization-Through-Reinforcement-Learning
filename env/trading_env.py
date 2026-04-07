@@ -1,58 +1,62 @@
 """
 env/trading_env.py
 ------------------
-Custom OpenAI Gymnasium trading environment for single-asset portfolio trading.
+Custom OpenAI Gymnasium trading environment for multi-asset portfolio trading.
 
 This environment implements the full Gymnasium API (step / reset / render / close)
 and is designed to plug directly into Stable-Baselines3 agents — your teammates
-can import it and pass it to PPO or DQN with zero modification.
+can import it and pass it to PPO or SAC with zero modification.
 
 MDP Formulation
 ---------------
-    State  s_t : Flattened rolling window of normalized features.
-                 shape = (WINDOW_SIZE × n_features,)  dtype = float32
+    State  s_t : Flattened rolling window of normalized features across all assets.
+                 shape = (WINDOW_SIZE × n_assets × n_features,)  dtype = float32
 
-    Action a_t : Box(-1.0, 1.0, (1,))
-                   a > 0 = BUY  — invest a fraction `a` of available cash
-                   a = 0 = HOLD — do nothing this step
-                   a < 0 = SELL — liquidate a fraction `|a|` of held shares
+    Action a_t : Box(-1.0, 1.0, shape=(n_assets,))
+                   a[i] > 0 = BUY  — invest fraction a[i] of cash into asset i
+                   a[i] = 0 = HOLD — no trade for asset i
+                   a[i] < 0 = SELL — liquidate fraction |a[i]| of held shares of asset i
+                   If sum of buy fractions > 1, they are normalized so total spend <= cash.
 
     Reward r_t : Configurable.  Three reward functions are supported:
                    "pnl"      — raw single-step portfolio return
                    "sharpe"   — rolling Sharpe ratio (risk-adjusted)
                    "drawdown" — P&L penalized by current drawdown from peak
 
-    Episode    : One full pass through the DataFrame (train or test).
+    Episode    : One full pass through the aligned DataFrames (train or test).
                  Terminates when the last row is reached.
 
 Trading Mechanics
 -----------------
-- The agent trades a single asset (one env instance per ticker).
-- BUY (a > 0): spends fraction `a` of cash to purchase fractional shares.
-- SELL (a < 0): liquidates fraction `|a|` of held shares back to cash.
-- HOLD (a = 0): no trade; portfolio value changes only through price movement.
-- Every trade incurs a transaction cost equal to TRANSACTION_COST × trade_value,
-  which discourages excessive churning (especially relevant for the raw P&L reward).
+- The agent trades all assets simultaneously each step.
+- Sells are executed first (freeing up cash), then buys.
+- BUY (a[i] > 0): spends fraction a[i] of available cash on asset i.
+- SELL (a[i] < 0): liquidates fraction |a[i]| of held shares of asset i.
+- HOLD (a[i] = 0): no trade; value changes only through price movement.
+- Every trade incurs a transaction cost equal to TRANSACTION_COST × trade_value.
 
 Usage Example
 -------------
     from data.pipeline import build_dataset
     from env.trading_env import PortfolioTradingEnv
 
-    datasets = build_dataset(tickers=["AAPL"])
-    data = datasets["AAPL"]
+    datasets = build_dataset(tickers=["AAPL", "MSFT", "NVDA"])
+    feature_cols = datasets["AAPL"]["feature_cols"]
+
+    train_dfs = {ticker: d["train_df"] for ticker, d in datasets.items()}
+    test_dfs  = {ticker: d["test_df"]  for ticker, d in datasets.items()}
 
     # Training environment
     train_env = PortfolioTradingEnv(
-        df           = data["train_df"],
-        feature_cols = data["feature_cols"],
+        dfs          = train_dfs,
+        feature_cols = feature_cols,
         reward_fn    = "sharpe",
     )
 
     # Out-of-sample test environment
     test_env = PortfolioTradingEnv(
-        df           = data["test_df"],
-        feature_cols = data["feature_cols"],
+        dfs          = test_dfs,
+        feature_cols = feature_cols,
         reward_fn    = "sharpe",
     )
 
@@ -60,7 +64,7 @@ Usage Example
     obs, info = train_env.reset(seed=42)
     done = False
     while not done:
-        action = train_env.action_space.sample()   # replace with agent.predict()
+        action = train_env.action_space.sample()   # shape (n_assets,); replace with agent.predict()
         obs, reward, terminated, truncated, info = train_env.step(action)
         done = terminated or truncated
 """
@@ -95,30 +99,29 @@ ACTION_NAMES = {SELL: "SELL", HOLD: "HOLD", BUY: "BUY"}
 
 class PortfolioTradingEnv(gym.Env):
     """
-    Single-asset RL trading environment following the OpenAI Gymnasium interface.
+    Multi-asset RL trading environment following the OpenAI Gymnasium interface.
 
-    The agent observes a rolling window of normalized market features and
-    emits a discrete Buy / Hold / Sell action at each daily time step.
+    The agent observes a rolling window of normalized market features across all
+    assets and emits a continuous action vector controlling buy/sell fractions
+    for each asset simultaneously.
 
     Parameters
     ----------
-    df : pd.DataFrame
-        Preprocessed DataFrame from data/pipeline.py.
-        Must contain a 'close' column and all columns listed in `feature_cols`.
+    dfs : dict[str, pd.DataFrame]
+        Mapping of ticker symbol → preprocessed DataFrame from data/pipeline.py.
+        Each DataFrame must contain a 'close' column and all columns in `feature_cols`.
+        DataFrames are inner-joined on their date index at construction time.
     feature_cols : list[str]
         Normalized feature columns to include in the observation vector.
         Obtain this from datasets["TICKER"]["feature_cols"].
     window_size : int
         Number of past trading days in each observation.
-        * Note: Must match the value we use when configuring the agents'
-        input layers.
     initial_capital : float
         Starting portfolio cash balance in USD.
     transaction_cost : float
         Fraction of trade value charged as a fee per transaction (e.g., 0.001).
     reward_fn : str
         Which reward function to use: "pnl", "sharpe", or "drawdown".
-        * Note: Swap this to run the three-reward comparison.
     render_mode : str or None
         "human" prints a summary line to stdout on each call to render().
     """
@@ -231,7 +234,8 @@ class PortfolioTradingEnv(gym.Env):
 
     def _portfolio_value_now(self) -> float:
         """Current total portfolio value = cash + market value of held shares."""
-        prices = self.close_prices[self._current_step]
+        idx = min(self._current_step, self.steps - 1)
+        prices = self.close_prices[idx]
         return float(self._cash + np.sum(self._shares_held * prices))
 
     def _compute_reward(self, prev_value: float, curr_value: float) -> float:
@@ -336,7 +340,7 @@ class PortfolioTradingEnv(gym.Env):
 
         # 4. Check termination
         # Episode ends when we run out of data
-        terminated = bool(self._current_step >= self.steps - 1)
+        terminated = bool(self._current_step >= self.steps)
         truncated  = False
 
         # 5. Compute new state & reward
