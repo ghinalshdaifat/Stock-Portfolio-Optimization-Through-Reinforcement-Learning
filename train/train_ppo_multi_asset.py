@@ -37,6 +37,7 @@ import pandas as pd
 from stable_baselines3 import PPO
 from stable_baselines3.common.env_checker import check_env
 from stable_baselines3.common.vec_env import DummyVecEnv
+from data_utils import load_feature_cols, load_all_tickers
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -122,10 +123,10 @@ def make_env(tickers: list[str], split: str, reward_fn: str, seed: int = 0):
     Required by SB3's DummyVecEnv.
     """
     def _init():
-        dfs = load_all_tickers(tickers, split)
+        dfs = load_all_tickers(tickers, split, DATA_DIR)
         env = PortfolioTradingEnv(
             dfs              = dfs,
-            feature_cols     = load_feature_cols(),
+            feature_cols     = load_feature_cols(DATA_DIR),
             window_size      = WINDOW_SIZE,
             initial_capital  = INITIAL_CAPITAL,
             transaction_cost = TRANSACTION_COST,
@@ -199,10 +200,10 @@ def evaluate(
     metrics          : dict       — flat, CSV-serializable
     portfolio_values : np.ndarray — daily portfolio value for plotting
     """
-    dfs = load_all_tickers(tickers, "test")
+    dfs = load_all_tickers(tickers, "test", DATA_DIR)
     env = PortfolioTradingEnv(
         dfs              = dfs,
-        feature_cols     = load_feature_cols(),
+        feature_cols     = load_feature_cols(DATA_DIR),
         window_size      = WINDOW_SIZE,
         initial_capital  = INITIAL_CAPITAL,
         transaction_cost = TRANSACTION_COST,
