@@ -4,6 +4,7 @@ Adapted from main.ipynb
 """
 
 import sys, os
+import time
 import warnings
 import logging
 import importlib
@@ -40,15 +41,19 @@ os.makedirs(SAVE_DIR, exist_ok=True)
 # Ticker to use for single-ticker plots throughout the script
 FOCUS_TICKER = "AAPL"
 
+def log(msg: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
 def main():
-    print("--- 1. Setup & Configuration ---")
+    log("--- 1. Setup & Configuration ---")
     print("All imports OK.")
     print(f"Tickers    : {config.TICKERS}")
     print(f"Period     : {config.START_DATE} → {config.END_DATE}")
     print(f"Window     : {config.WINDOW_SIZE} days")
     print(f"Save dir   : {SAVE_DIR}\n")
 
-    print("--- 2. Run the Full Pipeline ---")
+    log("--- 2. Run the Full Pipeline ---")
     print("Running pipeline A — NO quarterly fundamentals (~452 days, recommended for training)...")
     datasets_full = build_dataset(
         tickers              = config.TICKERS,
@@ -93,7 +98,7 @@ def main():
     print(f"✓ Pipeline B (with fundamentals): {len(datasets_fund)} tickers | "
           f"{len(datasets_fund[config.TICKERS[0]]['train_df'])} train days\n")
 
-    print("--- 3. Step Through Pipeline Manually for AAPL ---")
+    log("--- 3. Step Through Pipeline Manually for AAPL ---")
     importlib.reload(_pl)
     market_data = load_market_data(tickers=["AAPL"], start="2023-01-01", end="2025-12-31")
     enriched    = engineer_features(market_data)
@@ -116,7 +121,7 @@ def main():
     test_df  = df_clean[df_clean.index >= "2025-01-01"]
     print(f"Split result: {len(train_df)} train | {len(test_df)} test\n")
 
-    print("--- 4. Data Summary & NaN Check ---")
+    log("--- 4. Data Summary & NaN Check ---")
     print(f"{'Ticker':<8} {'Total':>7} {'Train':>7} {'Test':>7} {'Features':>10} {'Obs dim':>9}")
     print("-" * 52)
     for ticker, data in datasets.items():
@@ -133,10 +138,10 @@ def main():
             print(f"  [{ticker}] ⚠ {total_nans} NaN(s) found")
     print("All clean ✓\n" if all_clean else "⚠ Some NaNs remain\n")
 
-    print("--- 5. Gym Environment Smoke-Test ---")
+    log("--- 5. Gym Environment Smoke-Test ---")
     dfs = {ticker: d["train_df"] for ticker, d in datasets.items()}
     feature_cols = datasets[FOCUS_TICKER]["feature_cols"]
-    
+
     train_env = PortfolioTradingEnv(
         dfs          = dfs,
         feature_cols = feature_cols,
@@ -178,7 +183,7 @@ def main():
     print_summary("PPO", ppo_info)
     print_summary("SAC", sac_info)
 
-    print("\n--- 6. Buy-and-Hold Baseline ---")
+    log("--- 6. Buy-and-Hold Baseline ---")
     bah_results = {}
     print(f"{'Ticker':<8} {'B&H Final Value':>18} {'B&H Return':>12}")
     print("-" * 42)
@@ -193,7 +198,7 @@ def main():
         bah_results[ticker] = {"return": bah_return}
         print(f"{ticker:<8} ${bah_value:>17,.2f}  {bah_return:>+11.2%}")
 
-    print("\n--- 7. Save All Data to CSV ---")
+    log("--- 7. Save All Data to CSV ---")
     SAVE_DIR_FULL = os.path.join(SAVE_DIR, "full")
     SAVE_DIR_FUND = os.path.join(SAVE_DIR, "fund")
     os.makedirs(SAVE_DIR_FULL, exist_ok=True)
@@ -266,7 +271,7 @@ def main():
     plt.close()
     
 
-    print("\n--- 8. Generating Plots from Notebook ---")
+    log("--- 8. Generating Plots from Notebook ---")
     os.makedirs(os.path.join(SAVE_DIR, "plots"), exist_ok=True)
     import seaborn as sns
     sns.set_theme(style="darkgrid", palette="muted")
@@ -443,7 +448,7 @@ def main():
     plt.tight_layout()
     plt.savefig(os.path.join(SAVE_DIR, 'plots', f'plot_7.png'))
     plt.close()
-    # Reshape flattened obs → (window_size, n_assets, n_features) for visualization
+    # Reshape flattened obs → (window_size, n_features) for visualization
     obs, _ = train_env.reset()
     n_assets = len(dfs)
     obs_3d = obs.reshape(config.WINDOW_SIZE, n_assets, data["n_features"])
