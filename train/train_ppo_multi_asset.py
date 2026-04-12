@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from rich.markdown import args
 from stable_baselines3 import PPO
 from stable_baselines3.common.env_checker import check_env
 from stable_baselines3.common.vec_env import DummyVecEnv
@@ -287,12 +288,20 @@ def parse_args():
         help="PPO rollout buffer size",
     )
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--results-suffix",
+        type=str,
+        default="",
+        help="Suffix appended to results dir, e.g. '_100000'",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    
+    global RESULTS_DIR
+    if args.results_suffix:
+        RESULTS_DIR = REPO_ROOT / "results" / f"ppo_multi{args.results_suffix}"
     # Create config from arguments
     config = TrainingConfig()
     config.agent = "ppo"  # Explicitly set agent type
