@@ -30,10 +30,10 @@ $PYTHON train/train_ppo_multi_asset.py \
   --results-suffix  "$SUFFIX" \
   --timesteps 200000
 
-# SAC (uncomment when teammate is ready)
-# $PYTHON train/train_sac_multi_asset.py \
-#   --initial-capital "$CAPITAL" \
-#   --results-suffix  "$SUFFIX" \
-#   --timesteps 200000
+# SAC 
+$PYTHON train/train_sac_multi_asset.py \
+  --initial-capital "$CAPITAL" \
+  --results-suffix  "$SUFFIX" \
+  --timesteps 200000
 
 echo "Done. Results → results/ppo_multi${SUFFIX}/"
