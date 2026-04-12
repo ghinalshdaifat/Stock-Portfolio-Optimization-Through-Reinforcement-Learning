@@ -3,17 +3,15 @@
 #SBATCH --account=torch_pr_932_general
 #SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.log
 #SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.err
-#SBATCH --time=08:00:00
+#SBATCH --time=04:00:00
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=32G
-#SBATCH --comment="preemption=yes;requeue=true"
+#SBATCH --cpus-per-task=4
+#SBATCH --gpus=1
+#SBATCH --mem=16G
 
 set -e
 
 REPO_ROOT="/scratch/hy1331/Stock-Portfolio-Optimization-RL"
-
-# ── Environment ───────────────────────────────────────────────────────────────
 PYTHON="/scratch/hy1331/.conda/envs/rl_env/bin/python -u"
 
 cd "$REPO_ROOT"
@@ -26,15 +24,27 @@ $PYTHON main.py
 echo "Data pipeline complete. Data saved to data/saved/"
 
 # ── 2. Multi-asset training ───────────────────────────────────────────────────
+# Note: Both training scripts now support customization via CLI arguments.
+# Examples:
+#   --initial-capital 500000     (default: 100000)
+#   --transaction-cost 0.001     (default: 0.002 = 0.2%)
+#   --learning-rate 5e-4         (PPO: 3e-4, SAC: 3e-4)
+#   --batch-size 128             (default: 64)
+#   --timesteps 100000           (default: 200000)
+#   --reward sharpe              (all | pnl | sharpe | drawdown)
+#   --tickers AAPL MSFT GOOG     (default: all 29 S&P 500 stocks)
+#
+# See run_ppo.sh or run_sac.sh for full option list.
+
 echo ""
 echo "============================================================"
-echo "  STEP 2: PPO multi-asset training"
+echo "  STEP 2: PPO multi-asset training (200k steps)"
 echo "============================================================"
 $PYTHON train/train_ppo_multi_asset.py
 
 echo ""
 echo "============================================================"
-echo "  STEP 3: SAC multi-asset training"
+echo "  STEP 3: SAC multi-asset training (200k steps)"
 echo "============================================================"
 $PYTHON train/train_sac_multi_asset.py
 

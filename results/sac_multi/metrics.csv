@@ -1,0 +1,2 @@
+agent,tickers,reward_fn,total_return,bah_return,beat_bah,sharpe_ratio,max_drawdown,n_trades,total_trade_cost,final_portfolio_value
+SAC_multi,AAPL+MSFT+GOOG,sharpe,0.1765959375,0.31557140625,False,1.1284112053916242,0.12458854591476916,229,195.95758,117659.59375

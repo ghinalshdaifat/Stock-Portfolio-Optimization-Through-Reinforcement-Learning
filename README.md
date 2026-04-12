@@ -98,8 +98,8 @@ TICKERS          = [29 S&P 500 stocks across 6 sectors]
 START_DATE       = "2015-01-01"
 END_DATE         = "2025-12-31"
 TEST_START_DATE  = "2025-01-01"
-WINDOW_SIZE      = 20          # rolling observation window (trading days)
-TRANSACTION_COST = 0.001       # 0.1% per trade
+WINDOW_SIZE      = 20          # rolling observation window (trading days; 11,600-dim for 29 assets)
+TRANSACTION_COST = 0.002       # 0.2% per trade (bid-ask + commission)
 INITIAL_CAPITAL  = 100_000.0   # USD
 ```
 
@@ -191,6 +191,189 @@ tail -f logs/rl_portfolio_<jobid>.log
 # Job status
 squeue --me
 ```
+
+### SAC training — debugging hanging issues
+
+**Issue:** SAC training (`train/train_sac_multi_asset.py`) would hang indefinitely at `model.learn()` with large observation spaces (11,600 dimensions for 29 assets × 20-step window × 20 features). Root causes were:
+
+1. **Massive MLP networks** — 11,600 input dimensions → ~9M parameters in actor/critic networks
+2. **Batch size too large** — batch_size=256 with buffer_size=2,048 led to memory contention during gradient computation
+3. **Slow buffer filling** — learning_starts=1,000 meant 1,000 environment steps before first gradient update
+4. **Missing timeout handling** — episodes could run indefinitely if agent exploited environment
+
+**Solution** (`train/train_sac_multi_asset.py`, lines 85–107):
+
+| Hyperparameter | Original | Fixed | Rationale |
+|---|---|---|---|
+| `batch_size` | 256 | 64 | Smaller batches fit in VRAM; 4× gradient updates per step compensate |
+| `learning_starts` | 1,000 | 500 | Faster initial learning with reduced buffer |
+| `train_freq` | 1 (implicit) | 4 | Do 4 gradient updates per environment step |
+| `replay_buffer_kwargs["handle_timeout_termination"]` | `False` | `True` | Properly close episodes and reset hidden states |
+| `verbose` | 0 | 1 | Show SB3 warnings and diagnostics |
+
+**Diagnostic script** (`debug_sac.py`):
+
+To verify your setup, run:
+```bash
+sbatch debug_sac.sh
+```
+
+Output will show:
+- Data loading time
+- Environment stepping speed
+- SAC model parameter count
+- Training speed (1000 steps)
+
+Example output:
+```
+Data loaded in 0.60s
+Environment created in 0.04s
+Average step time: 0.6ms
+Estimated 100k steps: 1.0 min
+SAC model created in 8.14s
+  Actor network size: 3,050,554 params
+  Critic network size: 6,086,658 params
+Training completed in 16.9s (59 steps/sec)
+```
+
+If the diagnostic completes, full training should work:
+```bash
+sbatch run_sac.sh                 # 100k steps × 3 reward functions ≈ 1.5 hours
+sbatch run_full_pipeline.sh       # Full pipeline ≈ 3 hours
+```
+
+---
+
+## Training Configuration & Shell Scripts
+
+### Configuration Parameters
+
+All training scripts now use a unified `TrainingConfig` object. Key parameters:
+
+**Environment Parameters:**
+
+| Parameter | Default | Description |
+|---|---|---|
+| `initial_capital` | 100,000 | Starting portfolio cash (USD) |
+| `transaction_cost` | 0.002 | Fee per trade as % of trade value (0.2% ≈ bid-ask + commission) |
+| `window_size` | 20 | Past N trading days visible per asset (20 ≈ 1 month) |
+| `reward_fn` | "sharpe" | Reward: "pnl", "sharpe", or "drawdown" |
+
+**PPO Parameters:**
+
+| Parameter | Default | Description |
+|---|---|---|
+| `learning_rate` | 3e-4 | Adam learning rate |
+| `batch_size` | 64 | Minibatch size for gradient updates |
+| `n_steps` | 2048 | Steps before policy update |
+| `n_epochs` | 10 | Epochs per update |
+| `ent_coef` | 0.01 | Entropy weight (higher = more exploration) |
+
+**SAC Parameters:**
+
+| Parameter | Default | Description |
+|---|---|---|
+| `learning_rate` | 3e-4 | Adam learning rate |
+| `batch_size` | 64 | Minibatch size (reduced for 11.6k-dim obs) |
+| `buffer_size` | 2,048 | Replay buffer capacity |
+| `learning_starts` | 500 | Steps before first gradient update |
+| `train_freq` | 4 | Gradient updates per environment step |
+| `ent_coef` | "auto" | Entropy weight (self-tuning) |
+
+---
+
+### Available Shell Scripts
+
+| Script | Purpose | Time |
+|---|---|---|
+| `run_sac.sh` | Train SAC (all 3 reward functions, 200k steps) | ~1-2 min/reward on GPU |
+| `run_ppo.sh` | Train PPO (all 3 reward functions, 200k steps) | ~1-2 min/reward on GPU |
+| `run_sac_quick.sh` | Quick SAC test (10k steps, single reward) | ~1-2 min on GPU |
+| `run_ppo_quick.sh` | Quick PPO test (10k steps, single reward) | ~1-2 min on GPU |
+| `run_sac_custom.sh` | SAC template with custom hyperparams | ~2 min per reward |
+| `run_ppo_custom.sh` | PPO template with custom hyperparams | ~2 min per reward |
+| `run_full_pipeline.sh` | Full pipeline: data + PPO + SAC training | ~4 hours total |
+
+**All scripts use GPU** (`--gpus=1`, `--partition=gpu_short`).
+
+---
+
+### Submitting Jobs
+
+**Default training:**
+```bash
+sbatch run_sac.sh          # SAC training
+sbatch run_ppo.sh          # PPO training
+sbatch run_full_pipeline.sh # Data + both algorithms
+```
+
+**Quick test (verify environment works):**
+```bash
+sbatch run_sac_quick.sh
+sbatch run_ppo_quick.sh
+```
+
+**Monitor progress:**
+```bash
+squeue --me                                    # Check job status
+tail -f logs/sac_multi_<jobid>.log            # Live output
+```
+
+---
+
+### Command-Line Customization
+
+Both training scripts support CLI arguments to override defaults without editing code.
+
+**SAC examples:**
+
+```bash
+# Default: 100k capital, 0.2% fees, all 29 tickers, all rewards
+python train/train_sac_multi_asset.py
+
+# Custom capital and learning rate
+python train/train_sac_multi_asset.py \
+  --initial-capital 500000 \
+  --learning-rate 5e-4 \
+  --batch-size 128
+
+# Single reward only
+python train/train_sac_multi_asset.py \
+  --reward sharpe \
+  --timesteps 100000
+
+# Specific tickers
+python train/train_sac_multi_asset.py \
+  --tickers AAPL MSFT GOOG NVDA \
+  --timesteps 50000
+```
+
+**PPO examples:**
+
+```bash
+# Default: 4 parallel envs, all rewards, 200k steps
+python train/train_ppo_multi_asset.py
+
+# Custom: 1M capital, lower fees, larger batch
+python train/train_ppo_multi_asset.py \
+  --initial-capital 1000000 \
+  --transaction-cost 0.001 \
+  --batch-size 256 \
+  --n-steps 4096
+```
+
+**Key flags:**
+
+| Flag | Default | Example |
+|---|---|---|
+| `--initial-capital` | 100,000 | `--initial-capital 500000` |
+| `--transaction-cost` | 0.002 | `--transaction-cost 0.001` |
+| `--learning-rate` | 3e-4 | `--learning-rate 5e-4` |
+| `--batch-size` | 64 | `--batch-size 128` |
+| `--timesteps` | 200,000 | `--timesteps 500000` |
+| `--reward` | all | `--reward sharpe` |
+| `--tickers` | all 29 | `--tickers AAPL MSFT GOOG` |
+| `--seed` | 42 | `--seed 123` |
 
 ---
 

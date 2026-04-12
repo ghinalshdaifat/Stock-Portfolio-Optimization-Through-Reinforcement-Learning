@@ -40,7 +40,10 @@ TRAIN_SPLIT: float    = 0.8            # kept for reference / legacy use
 
 # ── Environment Hyperparameters ───────────────────────────────────────────────
 WINDOW_SIZE: int        = 20          # Rolling observation window (trading days)
-TRANSACTION_COST: float = 0.001       # 0.1 % of trade value per transaction
+                                      # Agent sees past 20 trading days of features per asset.
+                                      # For 29 assets × 20 features: 29 × 20 × 20 = 11,600-dim observation
+TRANSACTION_COST: float = 0.002       # 0.2% of trade value (commission ~0.1% + bid-ask ~0.1%)
+                                      # Realistic for S&P 500 large-caps; lower if using rebate programs
 INITIAL_CAPITAL: float  = 100_000.0   # Starting portfolio cash in USD
 
 # ── Reward Functions ──────────────────────────────────────────────────────────

@@ -45,8 +45,10 @@ from data_utils import load_feature_cols, load_all_tickers
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import TICKERS, WINDOW_SIZE, INITIAL_CAPITAL, TRANSACTION_COST
+from config import TICKERS
 from env.trading_env import PortfolioTradingEnv
+from training_config import TrainingConfig
+from config_factory import create_vectorized_env, create_sac_model, print_config
 
 REPO_ROOT   = Path(__file__).resolve().parent.parent
 DATA_DIR    = REPO_ROOT / "data" / "saved" / "full"
@@ -75,51 +77,6 @@ def setup_logging() -> logging.Logger:
 logger = setup_logging()
 
 REWARD_FUNCTIONS = ["pnl", "sharpe", "drawdown"]
-
-# ── SAC Hyperparameters ───────────────────────────────────────────────────────
-# SAC is off-policy — it stores transitions in a replay buffer and samples
-# mini-batches for updates, making it more sample-efficient than PPO.
-# ent_coef="auto" lets SAC tune its own entropy target during training,
-# which naturally balances exploration vs exploitation across assets.
-SAC_HYPERPARAMS = {
-    "learning_rate":          3e-4,
-    "buffer_size":            2_048,    # match PPO rollout_buffer footprint:
-                                        # 2×2048×11600×4 ≈ 190 MB vs 9.3 GB (100k)
-    "optimize_memory_usage":          True,  # halves buffer: no separate next_obs array
-                                              # → 1×2048×11600×4 ≈ 95 MB (same as PPO)
-    "replay_buffer_kwargs":           {"handle_timeout_termination": False},
-    "learning_starts":        1_000,    # steps before first gradient update
-    "batch_size":             256,
-    "tau":                    0.005,    # soft target network update
-    "gamma":                  0.99,
-    "ent_coef":               "auto",   # automatic entropy tuning
-    "verbose":                0,
-    "device":                 "auto",
-}
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Environment factory
-# ─────────────────────────────────────────────────────────────────────────────
-
-def make_env(tickers: list[str], split: str, reward_fn: str, seed: int = 0):
-    """
-    Returns a callable that creates one multi-asset PortfolioTradingEnv.
-    Required by SB3's DummyVecEnv.
-    """
-    def _init():
-        dfs = load_all_tickers(tickers, split, DATA_DIR)
-        env = PortfolioTradingEnv(
-            dfs              = dfs,
-            feature_cols = load_feature_cols(DATA_DIR),
-            window_size      = WINDOW_SIZE,
-            initial_capital  = INITIAL_CAPITAL,
-            transaction_cost = TRANSACTION_COST,
-            reward_fn        = reward_fn,
-        )
-        env.reset(seed=seed)
-        return env
-    return _init
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -174,7 +131,7 @@ def _run_episode(model: SAC, env: PortfolioTradingEnv) -> dict:
 
 def evaluate(
     model:     SAC,
-    tickers:   list[str],
+    config:    TrainingConfig,
     reward_fn: str,
 ) -> tuple[dict, np.ndarray]:
     """
@@ -185,20 +142,14 @@ def evaluate(
     metrics          : dict       — flat, CSV-serializable
     portfolio_values : np.ndarray — daily portfolio value for plotting
     """
-    dfs = load_all_tickers(tickers, "test", DATA_DIR)
-    env = PortfolioTradingEnv(
-        dfs              = dfs,
-        feature_cols = load_feature_cols(DATA_DIR),
-        window_size      = WINDOW_SIZE,
-        initial_capital  = INITIAL_CAPITAL,
-        transaction_cost = TRANSACTION_COST,
-        reward_fn        = reward_fn,
-    )
-
+    config.env.reward_fn = reward_fn
+    env = create_vectorized_env(config, split="test", n_envs=1)
+    env = env.envs[0]  # Unwrap to get single environment
+    
     result  = _run_episode(model, env)
     metrics = {k: v for k, v in result.items() if k != "portfolio_values"}
     metrics.update({
-        "tickers":   "+".join(tickers),
+        "tickers":   "+".join(config.data.tickers),
         "reward_fn": reward_fn,
         "agent":     "SAC_multi",
     })
@@ -210,29 +161,26 @@ def evaluate(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def train_one(
-    tickers:   list[str],
+    config:    TrainingConfig,
     reward_fn: str,
-    timesteps: int,
-    seed:      int = 42,
 ) -> SAC:
     """
     Trains one multi-asset SAC agent on the training split of all tickers.
 
     Parameters
     ----------
-    tickers   : list of ticker symbols to trade simultaneously
+    config    : TrainingConfig object with all hyperparameters
     reward_fn : "pnl" | "sharpe" | "drawdown"
-    timesteps : total environment steps to train for
-    seed      : random seed for reproducibility
 
     Returns
     -------
     Trained SAC model.
     """
+    config.env.reward_fn = reward_fn
     label = f"multi_{reward_fn}"
     logger.info(
-        f"[SAC_multi | {label}] Training on {len(tickers)} assets "
-        f"for {timesteps:,} steps ..."
+        f"[SAC_multi | {label}] Training on {len(config.data.tickers)} assets "
+        f"for {config.timesteps:,} steps ..."
     )
 
     log_dir   = RESULTS_DIR / "logs"   / label
@@ -240,27 +188,32 @@ def train_one(
     log_dir.mkdir(parents=True, exist_ok=True)
     model_dir.mkdir(parents=True, exist_ok=True)
 
-    # SAC does not support DummyVecEnv with n>1 for off-policy learning,
-    # but n=1 DummyVecEnv is fine and keeps the interface consistent with PPO.
-    vec_env = DummyVecEnv([make_env(tickers, "train", reward_fn, seed=seed)])
-    logger.info(f"[SAC_multi | {label}] DummyVecEnv ready — allocating SAC model ...")
-
-    model = SAC(
-        policy          = "MlpPolicy",
-        env             = vec_env,
-        seed            = seed,
-        tensorboard_log = str(log_dir),
-        **SAC_HYPERPARAMS,
-    )
-    logger.info(f"[SAC_multi | {label}] SAC model created — starting learn() ...")
+    logger.info(f"[SAC_multi | {label}] Creating environment...")
+    vec_env = create_vectorized_env(config, split="train", n_envs=1, seed=config.seed)
+    
+    logger.info(f"[SAC_multi | {label}] Allocating SAC model...")
+    config.sac.tensorboard_log = str(log_dir)
+    model = create_sac_model(config, vec_env, seed=config.seed)
 
     t0 = time.perf_counter()
-    model.learn(total_timesteps=timesteps, progress_bar=True)
-    elapsed = time.perf_counter() - t0
+    try:
+        model.learn(total_timesteps=config.timesteps, progress_bar=True, log_interval=1000)
+    except KeyboardInterrupt:
+        logger.warning(f"[SAC_multi | {label}] Training interrupted by user")
+        elapsed = time.perf_counter() - t0
+        logger.info(
+            f"[SAC_multi | {label}] "
+            f"Interrupted after {elapsed:.1f}s — {config.timesteps / elapsed if elapsed > 0 else 0:,.0f} steps/sec"
+        )
+    except Exception as e:
+        logger.error(f"[SAC_multi | {label}] Training failed with error: {e}", exc_info=True)
+        raise
+    else:
+        elapsed = time.perf_counter() - t0
 
     logger.info(
         f"[SAC_multi | {label}] "
-        f"Done in {elapsed:.1f}s — {timesteps / elapsed:,.0f} steps/sec"
+        f"Done in {elapsed:.1f}s — {config.timesteps / elapsed:,.0f} steps/sec"
     )
 
     save_path = model_dir / f"sac_multi_{reward_fn}"
@@ -307,7 +260,7 @@ def parse_args():
     parser.add_argument(
         "--tickers",
         nargs="+",
-        default=TICKERS,
+        default=None,
         help="Tickers to include in the portfolio (default: all from config.py)",
     )
     parser.add_argument(
@@ -321,42 +274,77 @@ def parse_args():
         default=200_000,
         help="Total training timesteps per reward function.",
     )
+    parser.add_argument(
+        "--initial-capital",
+        type=float,
+        default=100_000.0,
+        help="Starting portfolio cash in USD",
+    )
+    parser.add_argument(
+        "--transaction-cost",
+        type=float,
+        default=0.002,
+        help="Fee as % of trade value (0.002 = 0.2%)",
+    )
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        default=3e-4,
+        help="SAC learning rate",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=64,
+        help="SAC batch size",
+    )
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
 
 
 def main():
-    args       = parse_args()
+    args = parse_args()
+    
+    # Create config from arguments
+    config = TrainingConfig()
+    config.agent = "sac"  # Explicitly set agent type
+    config.data.tickers = args.tickers if args.tickers else TICKERS
+    config.timesteps = args.timesteps
+    config.env.initial_capital = args.initial_capital
+    config.env.transaction_cost = args.transaction_cost
+    config.sac.learning_rate = args.learning_rate
+    config.sac.batch_size = args.batch_size
+    config.seed = args.seed
+    
     reward_fns = REWARD_FUNCTIONS if args.reward == "all" else [args.reward]
 
     logger.info("=" * 60)
     logger.info("SAC Multi-Asset Training Run")
-    logger.info(f"  Tickers   : {args.tickers}")
+    print_config(config)
     logger.info(f"  Rewards   : {reward_fns}")
-    logger.info(f"  Timesteps : {args.timesteps:,}")
-    logger.info(f"  Seed      : {args.seed}")
     logger.info("=" * 60)
 
     run_start = time.perf_counter()
 
     t0 = time.perf_counter()
     logger.info("Running env check ...")
-    check_env(make_env(args.tickers, "train", reward_fns[0])(), warn=True)
+    config_test = TrainingConfig()
+    config_test.agent = "sac"
+    config_test.data.tickers = config.data.tickers
+    config_test.env.reward_fn = reward_fns[0]
+    test_env = create_vectorized_env(config_test, split="train", n_envs=1, seed=args.seed)
+    check_env(test_env.envs[0], warn=True)
+    test_env.close()
     logger.info(f"Env check passed. ({time.perf_counter() - t0:.1f}s)\n")
 
     all_metrics = []
 
     for reward_fn in reward_fns:
-        model = train_one(
-            tickers   = args.tickers,
-            reward_fn = reward_fn,
-            timesteps = args.timesteps,
-            seed      = args.seed,
-        )
+        model = train_one(config, reward_fn)
 
         t0 = time.perf_counter()
         logger.info(f"[SAC_multi | {reward_fn}] Evaluating on test data ...")
-        metrics, _ = evaluate(model, args.tickers, reward_fn)
+        metrics, _ = evaluate(model, config, reward_fn)
         all_metrics.append(metrics)
         logger.info(f"[SAC_multi | {reward_fn}] Evaluation done. ({time.perf_counter() - t0:.1f}s)")
 

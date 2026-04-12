@@ -42,8 +42,10 @@ from data_utils import load_feature_cols, load_all_tickers
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import TICKERS, WINDOW_SIZE, INITIAL_CAPITAL, TRANSACTION_COST
+from config import TICKERS
 from env.trading_env import PortfolioTradingEnv
+from training_config import TrainingConfig
+from config_factory import create_vectorized_env, create_ppo_model, print_config
 
 REPO_ROOT   = Path(__file__).resolve().parent.parent
 DATA_DIR    = REPO_ROOT / "data" / "saved" / "full"
@@ -72,47 +74,6 @@ def setup_logging() -> logging.Logger:
 logger = setup_logging()
 
 REWARD_FUNCTIONS = ["pnl", "sharpe", "drawdown"]
-
-# ── PPO Hyperparameters ───────────────────────────────────────────────────────
-# PPO with continuous action space (Box) — same policy gradient approach
-# but now outputting a vector of fractions rather than a single discrete action.
-# n_steps is larger than single-asset because the obs/action space is bigger.
-PPO_HYPERPARAMS = {
-    "learning_rate": 3e-4,
-    "n_steps":       2048,
-    "batch_size":    64,
-    "n_epochs":      10,
-    "gamma":         0.99,
-    "gae_lambda":    0.95,
-    "clip_range":    0.2,
-    "ent_coef":      0.01,
-    "verbose":       0,
-    "device":        "auto",
-}
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Environment factory
-# ─────────────────────────────────────────────────────────────────────────────
-
-def make_env(tickers: list[str], split: str, reward_fn: str, seed: int = 0):
-    """
-    Returns a callable that creates one multi-asset PortfolioTradingEnv.
-    Required by SB3's DummyVecEnv.
-    """
-    def _init():
-        dfs = load_all_tickers(tickers, split, DATA_DIR)
-        env = PortfolioTradingEnv(
-            dfs              = dfs,
-            feature_cols     = load_feature_cols(DATA_DIR),
-            window_size      = WINDOW_SIZE,
-            initial_capital  = INITIAL_CAPITAL,
-            transaction_cost = TRANSACTION_COST,
-            reward_fn        = reward_fn,
-        )
-        env.reset(seed=seed)
-        return env
-    return _init
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -167,7 +128,7 @@ def _run_episode(model: PPO, env: PortfolioTradingEnv) -> dict:
 
 def evaluate(
     model:     PPO,
-    tickers:   list[str],
+    config:    TrainingConfig,
     reward_fn: str,
 ) -> tuple[dict, np.ndarray]:
     """
@@ -178,20 +139,14 @@ def evaluate(
     metrics          : dict       — flat, CSV-serializable
     portfolio_values : np.ndarray — daily portfolio value for plotting
     """
-    dfs = load_all_tickers(tickers, "test", DATA_DIR)
-    env = PortfolioTradingEnv(
-        dfs              = dfs,
-        feature_cols     = load_feature_cols(DATA_DIR),
-        window_size      = WINDOW_SIZE,
-        initial_capital  = INITIAL_CAPITAL,
-        transaction_cost = TRANSACTION_COST,
-        reward_fn        = reward_fn,
-    )
-
+    config.env.reward_fn = reward_fn
+    env = create_vectorized_env(config, split="test", n_envs=1)
+    env = env.envs[0]  # Unwrap to get single environment
+    
     result  = _run_episode(model, env)
     metrics = {k: v for k, v in result.items() if k != "portfolio_values"}
     metrics.update({
-        "tickers":   "+".join(tickers),
+        "tickers":   "+".join(config.data.tickers),
         "reward_fn": reward_fn,
         "agent":     "PPO_multi",
     })
@@ -203,50 +158,44 @@ def evaluate(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def train_one(
-    tickers:   list[str],
+    config:    TrainingConfig,
     reward_fn: str,
-    timesteps: int,
-    seed:      int = 42,
 ) -> PPO:
     """
     Trains one multi-asset PPO agent on the training split of all tickers.
 
     Parameters
     ----------
-    tickers   : list of ticker symbols to trade simultaneously
+    config    : TrainingConfig object with all hyperparameters
     reward_fn : "pnl" | "sharpe" | "drawdown"
-    timesteps : total environment steps to train for
-    seed      : random seed for reproducibility
 
     Returns
     -------
     Trained PPO model.
     """
+    config.env.reward_fn = reward_fn
     label = f"multi_{reward_fn}"
-    logger.info(f"[PPO_multi | {label}] Training on {len(tickers)} assets for {timesteps:,} steps ...")
+    logger.info(f"[PPO_multi | {label}] Training on {len(config.data.tickers)} assets for {config.timesteps:,} steps ...")
 
     log_dir   = RESULTS_DIR / "logs"   / label
     model_dir = RESULTS_DIR / "models"
     log_dir.mkdir(parents=True, exist_ok=True)
     model_dir.mkdir(parents=True, exist_ok=True)
 
-    vec_env = DummyVecEnv([make_env(tickers, "train", reward_fn, seed=seed)])
+    logger.info(f"[PPO_multi | {label}] Creating environment...")
+    vec_env = create_vectorized_env(config, split="train", n_envs=4, seed=config.seed)
 
-    model = PPO(
-        policy          = "MlpPolicy",
-        env             = vec_env,
-        seed            = seed,
-        tensorboard_log = str(log_dir),
-        **PPO_HYPERPARAMS,
-    )
+    logger.info(f"[PPO_multi | {label}] Allocating PPO model...")
+    config.ppo.tensorboard_log = str(log_dir)
+    model = create_ppo_model(config, vec_env, seed=config.seed)
 
     t0 = time.perf_counter()
-    model.learn(total_timesteps=timesteps, progress_bar=True)
+    model.learn(total_timesteps=config.timesteps, progress_bar=True, log_interval=1000)
     elapsed = time.perf_counter() - t0
 
     logger.info(
         f"[PPO_multi | {label}] "
-        f"Done in {elapsed:.1f}s — {timesteps / elapsed:,.0f} steps/sec"
+        f"Done in {elapsed:.1f}s — {config.timesteps / elapsed:,.0f} steps/sec"
     )
 
     save_path = model_dir / f"ppo_multi_{reward_fn}"
@@ -293,7 +242,7 @@ def parse_args():
     parser.add_argument(
         "--tickers",
         nargs="+",
-        default=TICKERS,
+        default=None,
         help="Tickers to include in the portfolio (default: all from config.py)",
     )
     parser.add_argument(
@@ -307,42 +256,84 @@ def parse_args():
         default=200_000,
         help="Total training timesteps per reward function.",
     )
+    parser.add_argument(
+        "--initial-capital",
+        type=float,
+        default=100_000.0,
+        help="Starting portfolio cash in USD",
+    )
+    parser.add_argument(
+        "--transaction-cost",
+        type=float,
+        default=0.002,
+        help="Fee as % of trade value (0.002 = 0.2%)",
+    )
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        default=3e-4,
+        help="PPO learning rate",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=64,
+        help="PPO batch size",
+    )
+    parser.add_argument(
+        "--n-steps",
+        type=int,
+        default=2048,
+        help="PPO rollout buffer size",
+    )
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
 
 
 def main():
-    args       = parse_args()
+    args = parse_args()
+    
+    # Create config from arguments
+    config = TrainingConfig()
+    config.agent = "ppo"  # Explicitly set agent type
+    config.data.tickers = args.tickers if args.tickers else TICKERS
+    config.timesteps = args.timesteps
+    config.env.initial_capital = args.initial_capital
+    config.env.transaction_cost = args.transaction_cost
+    config.ppo.learning_rate = args.learning_rate
+    config.ppo.batch_size = args.batch_size
+    config.ppo.n_steps = args.n_steps
+    config.seed = args.seed
+    
     reward_fns = REWARD_FUNCTIONS if args.reward == "all" else [args.reward]
 
     logger.info("=" * 60)
     logger.info("PPO Multi-Asset Training Run")
-    logger.info(f"  Tickers   : {args.tickers}")
+    print_config(config)
     logger.info(f"  Rewards   : {reward_fns}")
-    logger.info(f"  Timesteps : {args.timesteps:,}")
-    logger.info(f"  Seed      : {args.seed}")
     logger.info("=" * 60)
 
     run_start = time.perf_counter()
 
     t0 = time.perf_counter()
     logger.info("Running env check ...")
-    check_env(make_env(args.tickers, "train", reward_fns[0])(), warn=True)
+    config_test = TrainingConfig()
+    config_test.agent = "ppo"
+    config_test.data.tickers = config.data.tickers
+    config_test.env.reward_fn = reward_fns[0]
+    test_env = create_vectorized_env(config_test, split="train", n_envs=1, seed=args.seed)
+    check_env(test_env.envs[0], warn=True)
+    test_env.close()
     logger.info(f"Env check passed. ({time.perf_counter() - t0:.1f}s)\n")
 
     all_metrics = []
 
     for reward_fn in reward_fns:
-        model = train_one(
-            tickers   = args.tickers,
-            reward_fn = reward_fn,
-            timesteps = args.timesteps,
-            seed      = args.seed,
-        )
+        model = train_one(config, reward_fn)
 
         t0 = time.perf_counter()
         logger.info(f"[PPO_multi | {reward_fn}] Evaluating on test data ...")
-        metrics, _ = evaluate(model, args.tickers, reward_fn)
+        metrics, _ = evaluate(model, config, reward_fn)
         all_metrics.append(metrics)
         logger.info(f"[PPO_multi | {reward_fn}] Evaluation done. ({time.perf_counter() - t0:.1f}s)")
 
