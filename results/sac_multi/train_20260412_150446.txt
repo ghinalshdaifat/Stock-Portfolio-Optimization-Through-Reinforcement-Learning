@@ -1,0 +1,7 @@
+2026-04-12 15:04:46 | INFO | Logging to /scratch/hy1331/Stock-Portfolio-Optimization-RL/results/sac_multi/train_20260412_150446.txt
+2026-04-12 15:04:46 | INFO | ============================================================
+2026-04-12 15:04:46 | INFO | SAC Multi-Asset Training Run
+2026-04-12 15:04:46 | INFO |   Rewards   : ['pnl', 'sharpe', 'drawdown']
+2026-04-12 15:04:46 | INFO | ============================================================
+2026-04-12 15:04:46 | INFO | Running env check ...
+2026-04-12 15:04:46 | INFO | Loading train data for 29 tickers...

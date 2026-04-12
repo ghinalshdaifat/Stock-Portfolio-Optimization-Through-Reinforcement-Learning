@@ -1,6 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=sac_multi
-#SBATCH --account=torch_pr_932_general
+#SBATCH --account=cims_ga_1003-2026sp
+#SBATCH --partition=c12m85-a100-1
+#SBATCH --gres=gpu:1
 #SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/sac_multi_%j.log
 #SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/sac_multi_%j.err
 #SBATCH --time=02:00:00
@@ -8,11 +10,13 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --gpus=1
 #SBATCH --mem=16G
+#SBATCH --mail-type=BEGIN,END,FAIL
+#SBATCH --mail-user=hy1331@nyu.edu
 
 set -e
 
 REPO_ROOT="/scratch/hy1331/Stock-Portfolio-Optimization-RL"
-PYTHON="/scratch/hy1331/.conda/envs/rl_env/bin/python -u"
+PYTHON="/home/hy1331/.conda/envs/rl_env/bin/python -u"
 
 cd "$REPO_ROOT"
 
