@@ -3,7 +3,7 @@
 #SBATCH --account=torch_pr_932_general
 #SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/capital_sweep_%A_%a.log
 #SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/capital_sweep_%A_%a.err
-#SBATCH --time=02:00:00
+#SBATCH --time=08:00:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --gpus=1
