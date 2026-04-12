@@ -1,0 +1,32 @@
+name: rl_env
+channels:
+  - defaults
+dependencies:
+  - python=3.10.20
+  - pip
+  - pip:
+    # Core data pipeline
+    - yfinance==1.2.0           # Market data (OHLCV + fundamentals)
+    - fredapi==0.5.2            # FRED macroeconomic data
+    - simfin==1.0.1             # Historical quarterly fundamentals
+    - ta==0.11.0                # Technical indicators (RSI, MACD, Bollinger, etc.)
+    - pandas==2.3.3
+    - numpy==2.2.6
+    - scikit-learn==1.7.2       # MinMaxScaler for feature normalization
+    - requests==2.33.1
+
+    # RL environment
+    - gymnasium==1.2.3          # Gym interface (maintained fork of OpenAI Gym)
+
+    # RL algorithms
+    - torch==2.11.0
+    - stable-baselines3==2.8.0  # PPO and SAC implementations
+    - tensorboard==2.20.0       # Training curve visualization
+    - tqdm==4.67.3              # Progress bar for model.learn()
+    - rich==14.3.3              # Required by stable-baselines3 progress bar callback
+
+    # Visualization & notebooks
+    - matplotlib==3.10.8
+    - seaborn==0.13.2
+    - jupyter==1.1.1
+    - ipykernel==7.2.0

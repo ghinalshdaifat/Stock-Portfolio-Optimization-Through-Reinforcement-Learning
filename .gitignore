@@ -1,4 +1,13 @@
 *.log
 __pycache__/
 *.pyc
-data/
+
+# Data
+data/saved/
+
+# SLURM job output
+logs/
+
+# TensorBoard event files and trained model weights
+results/*/logs/
+results/*/models/

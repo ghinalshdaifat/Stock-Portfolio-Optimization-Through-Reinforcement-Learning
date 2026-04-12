@@ -82,17 +82,20 @@ REWARD_FUNCTIONS = ["pnl", "sharpe", "drawdown"]
 # ent_coef="auto" lets SAC tune its own entropy target during training,
 # which naturally balances exploration vs exploitation across assets.
 SAC_HYPERPARAMS = {
-    "learning_rate":   3e-4,
-    "buffer_size":     100_000,   # replay buffer — larger than single-asset
-    "learning_starts": 1_000,     # steps before first gradient update
-    "batch_size":      256,
-    "tau":             0.005,     # soft target network update
-    "gamma":           0.99,
-    "ent_coef":        "auto",    # automatic entropy tuning
-    "verbose":         0,
-    "device":          "auto",
+    "learning_rate":          3e-4,
+    "buffer_size":            2_048,    # match PPO rollout_buffer footprint:
+                                        # 2×2048×11600×4 ≈ 190 MB vs 9.3 GB (100k)
+    "optimize_memory_usage":          True,  # halves buffer: no separate next_obs array
+                                              # → 1×2048×11600×4 ≈ 95 MB (same as PPO)
+    "replay_buffer_kwargs":           {"handle_timeout_termination": False},
+    "learning_starts":        1_000,    # steps before first gradient update
+    "batch_size":             256,
+    "tau":                    0.005,    # soft target network update
+    "gamma":                  0.99,
+    "ent_coef":               "auto",   # automatic entropy tuning
+    "verbose":                0,
+    "device":                 "auto",
 }
-
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -240,6 +243,7 @@ def train_one(
     # SAC does not support DummyVecEnv with n>1 for off-policy learning,
     # but n=1 DummyVecEnv is fine and keeps the interface consistent with PPO.
     vec_env = DummyVecEnv([make_env(tickers, "train", reward_fn, seed=seed)])
+    logger.info(f"[SAC_multi | {label}] DummyVecEnv ready — allocating SAC model ...")
 
     model = SAC(
         policy          = "MlpPolicy",
@@ -248,6 +252,7 @@ def train_one(
         tensorboard_log = str(log_dir),
         **SAC_HYPERPARAMS,
     )
+    logger.info(f"[SAC_multi | {label}] SAC model created — starting learn() ...")
 
     t0 = time.perf_counter()
     model.learn(total_timesteps=timesteps, progress_bar=True)
@@ -332,9 +337,12 @@ def main():
     logger.info(f"  Seed      : {args.seed}")
     logger.info("=" * 60)
 
+    run_start = time.perf_counter()
+
+    t0 = time.perf_counter()
     logger.info("Running env check ...")
     check_env(make_env(args.tickers, "train", reward_fns[0])(), warn=True)
-    logger.info("Env check passed.\n")
+    logger.info(f"Env check passed. ({time.perf_counter() - t0:.1f}s)\n")
 
     all_metrics = []
 
@@ -346,9 +354,11 @@ def main():
             seed      = args.seed,
         )
 
+        t0 = time.perf_counter()
         logger.info(f"[SAC_multi | {reward_fn}] Evaluating on test data ...")
         metrics, _ = evaluate(model, args.tickers, reward_fn)
         all_metrics.append(metrics)
+        logger.info(f"[SAC_multi | {reward_fn}] Evaluation done. ({time.perf_counter() - t0:.1f}s)")
 
         logger.info(
             f"  total_return : {metrics['total_return']:+.2%}\n"
@@ -360,6 +370,9 @@ def main():
         )
 
     save_metrics(all_metrics)
+
+    total_elapsed = time.perf_counter() - run_start
+    logger.info(f"Total run time: {total_elapsed:.1f}s ({total_elapsed / 60:.1f} min)")
 
     print("\n" + "=" * 60)
     print("RESULTS SUMMARY")

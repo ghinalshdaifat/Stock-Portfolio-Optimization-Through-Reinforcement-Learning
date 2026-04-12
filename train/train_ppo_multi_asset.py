@@ -91,7 +91,6 @@ PPO_HYPERPARAMS = {
 }
 
 
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Environment factory
 # ─────────────────────────────────────────────────────────────────────────────
@@ -324,9 +323,12 @@ def main():
     logger.info(f"  Seed      : {args.seed}")
     logger.info("=" * 60)
 
+    run_start = time.perf_counter()
+
+    t0 = time.perf_counter()
     logger.info("Running env check ...")
     check_env(make_env(args.tickers, "train", reward_fns[0])(), warn=True)
-    logger.info("Env check passed.\n")
+    logger.info(f"Env check passed. ({time.perf_counter() - t0:.1f}s)\n")
 
     all_metrics = []
 
@@ -338,9 +340,11 @@ def main():
             seed      = args.seed,
         )
 
+        t0 = time.perf_counter()
         logger.info(f"[PPO_multi | {reward_fn}] Evaluating on test data ...")
         metrics, _ = evaluate(model, args.tickers, reward_fn)
         all_metrics.append(metrics)
+        logger.info(f"[PPO_multi | {reward_fn}] Evaluation done. ({time.perf_counter() - t0:.1f}s)")
 
         logger.info(
             f"  total_return : {metrics['total_return']:+.2%}\n"
@@ -352,6 +356,9 @@ def main():
         )
 
     save_metrics(all_metrics)
+
+    total_elapsed = time.perf_counter() - run_start
+    logger.info(f"Total run time: {total_elapsed:.1f}s ({total_elapsed / 60:.1f} min)")
 
     print("\n" + "=" * 60)
     print("RESULTS SUMMARY")

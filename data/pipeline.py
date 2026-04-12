@@ -29,6 +29,7 @@ Typical usage
 """
 
 import logging
+import time
 
 import numpy as np
 import pandas as pd
@@ -187,17 +188,25 @@ def build_dataset(
     logger.info(f"Mode: {chr(39)}WITH{chr(39) if True else chr(39)} quarterly fundamentals" if include_fundamentals else f"Mode: WITHOUT quarterly fundamentals (~452 days)")
     logger.info("=" * 60)
 
+    pipeline_start = time.perf_counter()
+
     # ── Stage 1: Market data ──────────────────────────────────────────────────
     logger.info("[1/3] Downloading market data (OHLCV + time-varying fundamentals) ...")
+    t0 = time.perf_counter()
     market_data = load_market_data(tickers=tickers, start=start, end=end)
+    logger.info(f"[1/3] Market data done. ({time.perf_counter() - t0:.1f}s)")
 
     # ── Stage 2: Technical indicators ─────────────────────────────────────────
     logger.info("[2/3] Engineering technical indicators ...")
+    t0 = time.perf_counter()
     enriched = engineer_features(market_data)
+    logger.info(f"[2/3] Feature engineering done. ({time.perf_counter() - t0:.1f}s)")
 
     # ── Stage 3: Macro data ───────────────────────────────────────────────────
     logger.info("[3/3] Downloading macro data from FRED ...")
+    t0 = time.perf_counter()
     macro_df = fetch_macro_data(start=start, end=end)
+    logger.info(f"[3/3] Macro data done. ({time.perf_counter() - t0:.1f}s)")
 
     # ── Merge, normalize, split ───────────────────────────────────────────────
     datasets: dict[str, dict] = {}
@@ -278,6 +287,7 @@ def build_dataset(
 
     logger.info("=" * 60)
     logger.info(f"Pipeline complete. {len(datasets)} tickers processed.")
+    logger.info(f"Total pipeline time: {time.perf_counter() - pipeline_start:.1f}s")
     logger.info("=" * 60)
 
     return datasets

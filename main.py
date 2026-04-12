@@ -55,6 +55,7 @@ def main():
 
     log("--- 2. Run the Full Pipeline ---")
     print("Running pipeline A — NO quarterly fundamentals (~452 days, recommended for training)...")
+    t0 = time.perf_counter()
     datasets_full = build_dataset(
         tickers              = config.TICKERS,
         start                = config.START_DATE,
@@ -62,8 +63,10 @@ def main():
         normalize            = True,
         include_fundamentals = False,
     )
+    print(f"Pipeline A done. ({time.perf_counter() - t0:.1f}s)")
 
     print("\nRunning pipeline B — WITH quarterly fundamentals (~190 days, richer features)...")
+    t0 = time.perf_counter()
     datasets_fund = build_dataset(
         tickers              = config.TICKERS,
         start                = config.START_DATE,
@@ -71,8 +74,10 @@ def main():
         normalize            = True,
         include_fundamentals = True,
     )
+    print(f"Pipeline B done. ({time.perf_counter() - t0:.1f}s)")
 
     print("\nRunning raw pipeline A (for inspection)...")
+    t0 = time.perf_counter()
     datasets_full_raw = build_dataset(
         tickers              = config.TICKERS,
         start                = config.START_DATE,
@@ -80,8 +85,10 @@ def main():
         normalize            = False,
         include_fundamentals = False,
     )
+    print(f"Raw pipeline A done. ({time.perf_counter() - t0:.1f}s)")
 
     print("\nRunning raw pipeline B (for inspection)...")
+    t0 = time.perf_counter()
     datasets_fund_raw = build_dataset(
         tickers              = config.TICKERS,
         start                = config.START_DATE,
@@ -89,6 +96,7 @@ def main():
         normalize            = False,
         include_fundamentals = True,
     )
+    print(f"Raw pipeline B done. ({time.perf_counter() - t0:.1f}s)")
 
     datasets     = datasets_full
     datasets_raw = datasets_full_raw
@@ -100,9 +108,15 @@ def main():
 
     log("--- 3. Step Through Pipeline Manually for AAPL ---")
     importlib.reload(_pl)
+    t0 = time.perf_counter()
     market_data = load_market_data(tickers=["AAPL"], start="2023-01-01", end="2025-12-31")
+    print(f"  Market data downloaded. ({time.perf_counter() - t0:.1f}s)")
+    t0 = time.perf_counter()
     enriched    = engineer_features(market_data)
+    print(f"  Features engineered. ({time.perf_counter() - t0:.1f}s)")
+    t0 = time.perf_counter()
     macro_df    = fetch_macro_data(start="2023-01-01", end="2025-12-31")
+    print(f"  Macro data fetched. ({time.perf_counter() - t0:.1f}s)")
 
     df = enriched["AAPL"]
     print(f"After feature engineering:")
