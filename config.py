@@ -48,8 +48,8 @@ INITIAL_CAPITAL: float  = 100_000.0   # Starting portfolio cash in USD
 
 # ── Reward Functions ──────────────────────────────────────────────────────────
 # Your teammates can toggle this when instantiating PortfolioTradingEnv.
-# Options: "pnl" | "sharpe" | "drawdown"
-REWARD_FUNCTION: str    = "sharpe"
+# Options: "pnl" | "sharpe" | "drawdown" | "all" (combines all three equally weighted)
+REWARD_FUNCTION: str    = "all"
 SHARPE_WINDOW: int      = 20    # Rolling window for Sharpe ratio calculation
 DRAWDOWN_PENALTY: float = 0.1   # Weight applied to drawdown penalty term
 

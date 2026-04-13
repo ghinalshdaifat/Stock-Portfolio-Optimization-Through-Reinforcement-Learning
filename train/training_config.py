@@ -20,7 +20,7 @@ class EnvironmentConfig:
     window_size: int = 20                   # Rolling observation window (days; 29 assets × 20 days × 20 features = 11,600 dims)
     
     # Reward function parameters
-    reward_fn: Literal["pnl", "sharpe", "drawdown"] = "sharpe"
+    reward_fn: Literal["pnl", "sharpe", "drawdown", "all"] = "all"
     sharpe_window: int = 20                 # Window for rolling Sharpe calculation
     drawdown_penalty: float = 0.1           # Weight on drawdown penalty
     
@@ -35,8 +35,8 @@ class EnvironmentConfig:
             raise ValueError(f"transaction_cost should be [0, 0.1), got {self.transaction_cost}")
         if self.window_size < 1:
             raise ValueError(f"window_size must be >= 1, got {self.window_size}")
-        if self.reward_fn not in {"pnl", "sharpe", "drawdown"}:
-            raise ValueError(f"reward_fn must be 'pnl'|'sharpe'|'drawdown', got {self.reward_fn}")
+        if self.reward_fn not in {"pnl", "sharpe", "drawdown", "all"}:
+            raise ValueError(f"reward_fn must be 'pnl'|'sharpe'|'drawdown'|'all', got {self.reward_fn}")
 
 
 @dataclass
@@ -140,7 +140,7 @@ class TrainingConfig:
     
     # Training parameters
     agent: Literal["ppo", "sac"] = "ppo"
-    reward_fn: str = "sharpe"              # Can override the env config
+    reward_fn: str = "all"              # Can override the env config
     timesteps: int = 200_000
     num_seeds: int = 1
     seed: int = 42
