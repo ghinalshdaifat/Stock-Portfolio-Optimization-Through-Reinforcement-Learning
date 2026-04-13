@@ -1,8 +1,8 @@
 #!/bin/bash
 #SBATCH --job-name=capital_sweep
 #SBATCH --account=torch_pr_932_general
-#SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/capital_sweep_%A_%a.log
-#SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/capital_sweep_%A_%a.err
+#SBATCH --output=/gpsf/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/capital_sweep_%A_%a.log
+#SBATCH --error=/gpsf/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/capital_sweep_%A_%a.err
 #SBATCH --time=08:00:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
@@ -12,8 +12,8 @@
 
 set -e
 
-REPO_ROOT="/scratch/hy1331/Stock-Portfolio-Optimization-RL"
-PYTHON="/scratch/hy1331/.conda/envs/rl_env/bin/python -u"
+REPO_ROOT="/gpsf/scratch/hy1331/Stock-Portfolio-Optimization-RL"
+PYTHON="/gpsf/scratch/hy1331/.conda/envs/rl_env/bin/python -u"
 
 # Map array index → capital amount
 CAPITALS=(50000 100000 500000)
@@ -30,10 +30,10 @@ $PYTHON train/train_ppo_multi_asset.py \
   --results-suffix  "$SUFFIX" \
   --timesteps 200000
 
-# SAC (uncomment when teammate is ready)
-# $PYTHON train/train_sac_multi_asset.py \
-#   --initial-capital "$CAPITAL" \
-#   --results-suffix  "$SUFFIX" \
-#   --timesteps 200000
+# SAC 
+$PYTHON train/train_sac_multi_asset.py \
+  --initial-capital "$CAPITAL" \
+  --results-suffix  "$SUFFIX" \
+  --timesteps 200000
 
 echo "Done. Results → results/ppo_multi${SUFFIX}/"
