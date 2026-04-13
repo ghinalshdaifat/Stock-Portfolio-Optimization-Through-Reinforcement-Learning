@@ -312,7 +312,7 @@ def main():
     args = parse_args()
     global RESULTS_DIR
     if args.results_suffix:
-        RESULTS_DIR = REPO_ROOT / "results" / f"ppo_multi{args.results_suffix}"
+        RESULTS_DIR = REPO_ROOT / "results" / f"sac_multi{args.results_suffix}"
     
     # Create config from arguments
     config = TrainingConfig()
