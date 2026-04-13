@@ -9,11 +9,13 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
+#SBATCH --mail-type=BEGIN,END,FAIL
+#SBATCH --mail-user=hy1331@nyu.edu
 
 set -e
 
 REPO_ROOT="/scratch/hy1331/Stock-Portfolio-Optimization-RL"
-PYTHON="/scratch/hy1331/.conda/envs/rl_env/bin/python -u"
+PYTHON="/home/hy1331/.conda/envs/rl_env/bin/python -u"
 
 cd "$REPO_ROOT"
 

@@ -299,11 +299,20 @@ def parse_args():
         help="SAC batch size",
     )
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--results-suffix",
+        type=str,
+        default="",
+        help="Suffix appended to results dir, e.g. '_100000'",
+    )
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+    global RESULTS_DIR
+    if args.results_suffix:
+        RESULTS_DIR = REPO_ROOT / "results" / f"ppo_multi{args.results_suffix}"
     
     # Create config from arguments
     config = TrainingConfig()
