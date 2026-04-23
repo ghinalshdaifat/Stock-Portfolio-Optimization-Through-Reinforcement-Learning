@@ -135,13 +135,13 @@ class PortfolioTradingEnv(gym.Env):
         window_size:      int   = WINDOW_SIZE,
         initial_capital:  float = INITIAL_CAPITAL,
         transaction_cost: float = TRANSACTION_COST,
-        reward_fn:        str   = "sharpe",
+        reward_fn:        str   = "all",
         render_mode:      Optional[str] = None,
     ) -> None:
         super().__init__()
 
         # Validate reward_fn early 
-        valid_reward_fns = {"pnl", "sharpe", "drawdown"}
+        valid_reward_fns = {"pnl", "sharpe", "drawdown", "all"}
         if reward_fn not in valid_reward_fns:
             raise ValueError(
                 f"reward_fn='{reward_fn}' is not recognized.  "
@@ -257,6 +257,27 @@ class PortfolioTradingEnv(gym.Env):
             self._peak_value = max(self._peak_value, curr_value)
             drawdown = (self._peak_value - curr_value) / (self._peak_value + 1e-9)
             return float(step_return - DRAWDOWN_PENALTY * drawdown)
+        
+        elif self.reward_fn == "all":
+            # Combined reward: average of pnl, sharpe, and drawdown
+            # Compute pnl component
+            pnl_reward = step_return
+            
+            # Compute sharpe component
+            if len(self._return_history) < 2:
+                sharpe_reward = 0.0
+            else:
+                returns = np.array(self._return_history, dtype=np.float64)
+                sharpe_reward = float(returns.mean() / (returns.std() + 1e-9))
+            
+            # Compute drawdown component
+            self._peak_value = max(self._peak_value, curr_value)
+            drawdown = (self._peak_value - curr_value) / (self._peak_value + 1e-9)
+            drawdown_reward = float(step_return - DRAWDOWN_PENALTY * drawdown)
+            
+            # Average the three components (equally weighted)
+            combined = (pnl_reward + sharpe_reward + drawdown_reward) / 3.0
+            return float(combined)
 
         # Should never reach here (validated in __init__)
         raise RuntimeError(f"Unhandled reward_fn: '{self.reward_fn}'")

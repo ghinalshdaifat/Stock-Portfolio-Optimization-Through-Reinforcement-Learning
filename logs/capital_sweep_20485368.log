@@ -1,0 +1,51 @@
+Array task 2 — capital=500000 suffix=_500000
+
+======================================================================
+TRAINING CONFIGURATION
+======================================================================
+
+Agent: SAC
+Timesteps: 200,000
+Seed: 42
+
+Environment:
+  Initial Capital: $500,000
+  Transaction Cost: 0.200%
+  Window Size: 20 days
+  Reward Function: sharpe
+
+Data:
+  Tickers: 29 assets
+  Directory: data/saved/full
+
+SAC Hyperparameters:
+  learning_rate: 0.0003
+  batch_size: 64
+  buffer_size: 2048
+  optimize_memory_usage: False
+  replay_buffer_kwargs: {'handle_timeout_termination': True}
+  learning_starts: 500
+  train_freq: 4
+  tau: 0.005
+  gamma: 0.99
+  ent_coef: auto
+  target_entropy: auto
+
+======================================================================
+
+Using cpu device
+ 100% ━━━━━━━━━━━━━━━━━━━━━━━━━ 200,000/200,000  [ 0:52:19 < 0:00:00 , 60 it/s ]
+Using cpu device
+ 100% ━━━━━━━━━━━━━━━━━━━━━━━━━ 200,000/200,000  [ 0:50:35 < 0:00:00 , 64 it/s ]
+Using cpu device
+ 100% ━━━━━━━━━━━━━━━━━━━━━━━━━ 200,000/200,000  [ 0:50:25 < 0:00:00 , 65 it/s ]
+
+============================================================
+RESULTS SUMMARY
+============================================================
+reward_fn total_return bah_return  beat_bah  sharpe_ratio  max_drawdown
+      pnl      +14.97%    +18.64%     False      1.061579      0.161449
+   sharpe      +12.49%    +18.64%     False      0.912692      0.145988
+ drawdown      +14.83%    +18.64%     False      0.975038      0.170084
+============================================================
+Done. Results → results/ppo_multi_500000/
