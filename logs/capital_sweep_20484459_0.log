@@ -1,0 +1,48 @@
+Array task 0 — capital=50000 suffix=_50000
+
+======================================================================
+TRAINING CONFIGURATION
+======================================================================
+
+Agent: PPO
+Timesteps: 200,000
+Seed: 42
+
+Environment:
+  Initial Capital: $50,000
+  Transaction Cost: 0.200%
+  Window Size: 20 days
+  Reward Function: sharpe
+
+Data:
+  Tickers: 29 assets
+  Directory: data/saved/full
+
+PPO Hyperparameters:
+  learning_rate: 0.0003
+  batch_size: 64
+  n_steps: 2048
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.01
+
+======================================================================
+
+Using cpu device
+ 100% ━━━━━━━━━━━━━━━━━━━━━━━━ 204,800/200,000  [ 0:04:28 < 0:00:00 , 722 it/s ]
+Using cpu device
+ 100% ━━━━━━━━━━━━━━━━━━━━━━━━ 204,800/200,000  [ 0:04:30 < 0:00:00 , 720 it/s ]
+Using cpu device
+ 100% ━━━━━━━━━━━━━━━━━━━━━━━━ 204,800/200,000  [ 0:04:48 < 0:00:00 , 676 it/s ]
+
+============================================================
+RESULTS SUMMARY
+============================================================
+reward_fn total_return bah_return  beat_bah  sharpe_ratio  max_drawdown
+      pnl      +15.28%    +18.64%     False      0.808708      0.224788
+   sharpe      +21.24%    +18.64%      True      1.000618      0.233449
+ drawdown       +5.99%    +18.64%     False      0.501116      0.159054
+============================================================
+Done. Results → results/ppo_multi_50000/
