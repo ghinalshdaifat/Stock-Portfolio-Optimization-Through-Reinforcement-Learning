@@ -52,8 +52,8 @@ class PPOConfig:
     clip_range: float = 0.2             # Clipping range
     ent_coef: float = 0.01              # Entropy weight
     verbose: int = 1
-    device: str = "auto"
-    
+    device: str = "cuda"
+
     def to_dict(self) -> dict:
         """Convert to dict for SB3."""
         return {
@@ -85,7 +85,7 @@ class SACConfig:
     target_entropy: str = "auto"           # Auto-tune entropy target
     handle_timeout_termination: bool = True  # Properly close episodes
     verbose: int = 1
-    device: str = "auto"
+    device: str = "cuda"
     
     def to_dict(self) -> dict:
         """Convert to dict for SB3."""

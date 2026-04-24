@@ -172,7 +172,7 @@ def print_config(config: TrainingConfig) -> None:
     alg_cfg = config.ppo if config.agent == "ppo" else config.sac
     print(f"\n{config.agent.upper()} Hyperparameters:")
     for key, value in alg_cfg.to_dict().items():
-        if key not in {"device", "verbose"}:
+        if key != "verbose":
             print(f"  {key}: {value}")
     
     print("\n" + "=" * 70 + "\n")
