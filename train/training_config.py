@@ -76,8 +76,8 @@ class SACConfig:
     
     learning_rate: float = 3e-4
     batch_size: int = 64                    # Reduced for 11.6k-dim obs
-    buffer_size: int = 2_048               # Replay buffer size
-    learning_starts: int = 500             # Steps before first update
+    buffer_size: int = 100_000             # Replay buffer size
+    learning_starts: int = 5_000          # Steps before first update
     train_freq: int = 4                    # Gradient updates per env step
     tau: float = 0.005                     # Soft update coefficient
     gamma: float = 0.99                    # Discount factor
@@ -141,7 +141,7 @@ class TrainingConfig:
     # Training parameters
     agent: Literal["ppo", "sac"] = "ppo"
     reward_fn: str = "all"              # Can override the env config
-    timesteps: int = 200_000
+    timesteps: int = 500_000
     num_seeds: int = 1
     seed: int = 42
     

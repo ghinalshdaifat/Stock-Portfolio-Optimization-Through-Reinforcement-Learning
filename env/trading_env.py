@@ -207,6 +207,7 @@ class PortfolioTradingEnv(gym.Env):
         self._n_trades:          int   = 0
         self._total_trade_cost:  float = 0.0
         self._episode_returns:   list  = []
+        self._drawdown_terms:    list  = []   # DRAWDOWN_PENALTY * drawdown per step (drawdown reward only)
 
         logger.info(
             f"PortfolioTradingEnv ready — "
@@ -256,7 +257,9 @@ class PortfolioTradingEnv(gym.Env):
         elif self.reward_fn == "drawdown":
             self._peak_value = max(self._peak_value, curr_value)
             drawdown = (self._peak_value - curr_value) / (self._peak_value + 1e-9)
-            return float(step_return - DRAWDOWN_PENALTY * drawdown)
+            penalty_term = DRAWDOWN_PENALTY * drawdown
+            self._drawdown_terms.append(penalty_term)
+            return float(step_return - penalty_term)
         
         elif self.reward_fn == "all":
             # Combined reward: average of pnl, sharpe, and drawdown
@@ -273,7 +276,9 @@ class PortfolioTradingEnv(gym.Env):
             # Compute drawdown component
             self._peak_value = max(self._peak_value, curr_value)
             drawdown = (self._peak_value - curr_value) / (self._peak_value + 1e-9)
-            drawdown_reward = float(step_return - DRAWDOWN_PENALTY * drawdown)
+            penalty_term = DRAWDOWN_PENALTY * drawdown
+            self._drawdown_terms.append(penalty_term)
+            drawdown_reward = float(step_return - penalty_term)
             
             # Average the three components (equally weighted)
             combined = (pnl_reward + sharpe_reward + drawdown_reward) / 3.0
@@ -304,6 +309,7 @@ class PortfolioTradingEnv(gym.Env):
         self._n_trades         = 0
         self._total_trade_cost = 0.0
         self._episode_returns  = []
+        self._drawdown_terms   = []
 
         return self._get_observation(), {}
 

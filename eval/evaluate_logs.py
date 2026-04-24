@@ -61,6 +61,7 @@ def _parse_config(seg: str) -> dict:
         "transaction_cost": _re_float(r"Transaction Cost:\s*([\d.]+)%", seg),
         "window_size":      _re_int(r"Window Size:\s*(\d+)\s*days", seg),
         "train_reward_fn":  _re_str(r"Reward Function:\s*(\S+)", seg),
+        "drawdown_penalty": _re_float(r"Drawdown Penalty:\s*([\d.]+)", seg),
         "num_tickers":      _re_int(r"Tickers:\s*(\d+)", seg),
         "learning_rate":    _re_float(r"learning_rate:\s*([\d.e+-]+)", seg),
         "batch_size":       _re_int(r"batch_size:\s*(\d+)", seg),

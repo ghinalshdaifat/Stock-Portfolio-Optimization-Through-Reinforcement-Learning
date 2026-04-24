@@ -20,11 +20,9 @@ PYTHON="/gpfs/scratch/hj1314/.conda/envs/rl_env/bin/python -u"
 cd "$REPO_ROOT"
 
 # PPO
-$PYTHON train/train_ppo_multi_asset.py \
-  --timesteps 200000
+$PYTHON train/train_ppo_multi_asset.py
 
 # SAC (uncomment when teammate is ready)
-# $PYTHON train/train_sac_multi_asset.py \
-#   --timesteps 200000
+# $PYTHON train/train_sac_multi_asset.py
 
 echo "Done. Results → results/ppo_multi/"

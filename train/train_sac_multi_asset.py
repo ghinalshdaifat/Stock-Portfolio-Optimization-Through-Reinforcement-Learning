@@ -83,9 +83,14 @@ REWARD_FUNCTIONS = ["pnl", "sharpe", "drawdown"]
 # Evaluation
 # ─────────────────────────────────────────────────────────────────────────────
 
+_ACTION_THRESHOLD = 0.01   # |action| <= threshold is classified as Hold
+
+
 def _run_episode(model: SAC, env: PortfolioTradingEnv) -> dict:
     """
     Runs one full deterministic episode and returns metrics + trajectory.
+    Also collects action distribution and, for the drawdown reward, the
+    mean step_return vs. mean penalty term for analysis.
     """
     obs, _  = env.reset(seed=0)
     done    = False
@@ -94,11 +99,17 @@ def _run_episode(model: SAC, env: PortfolioTradingEnv) -> dict:
     portfolio_values = np.empty(n_steps, dtype=np.float64)
     step_idx         = 0
     last_info: dict  = {}
+    n_buy = n_hold = n_sell = 0
 
     while not done:
         action, _ = model.predict(obs, deterministic=True)
         obs, _, terminated, truncated, info = env.step(action)
         done = terminated or truncated
+
+        # Classify each asset's action for this step
+        n_buy  += int(np.sum(action >  _ACTION_THRESHOLD))
+        n_sell += int(np.sum(action < -_ACTION_THRESHOLD))
+        n_hold += int(np.sum(np.abs(action) <= _ACTION_THRESHOLD))
 
         if step_idx < n_steps:
             portfolio_values[step_idx] = info["portfolio_value"]
@@ -116,6 +127,24 @@ def _run_episode(model: SAC, env: PortfolioTradingEnv) -> dict:
     bah_return   = (bah_value - env.initial_capital) / env.initial_capital
     total_return = last_info.get("total_return", 0.0)
 
+    total_actions = n_buy + n_hold + n_sell or 1
+    action_dist = {
+        "n_buy": n_buy, "n_hold": n_hold, "n_sell": n_sell,
+        "pct_buy":  n_buy  / total_actions * 100,
+        "pct_hold": n_hold / total_actions * 100,
+        "pct_sell": n_sell / total_actions * 100,
+    }
+
+    drawdown_analysis = {}
+    if env.reward_fn in {"drawdown", "all"} and env._episode_returns:
+        mean_ret     = float(np.mean(env._episode_returns))
+        mean_penalty = float(np.mean(env._drawdown_terms)) if env._drawdown_terms else 0.0
+        drawdown_analysis = {
+            "mean_step_return": mean_ret,
+            "mean_penalty_term": mean_penalty,
+            "return_penalty_ratio": abs(mean_ret) / (mean_penalty + 1e-12),
+        }
+
     return {
         "total_return":          total_return,
         "sharpe_ratio":          last_info.get("sharpe_ratio", 0.0),
@@ -126,6 +155,8 @@ def _run_episode(model: SAC, env: PortfolioTradingEnv) -> dict:
         "bah_return":            bah_return,
         "beat_bah":              total_return > bah_return,
         "portfolio_values":      portfolio_values,
+        "action_dist":           action_dist,
+        "drawdown_analysis":     drawdown_analysis,
     }
 
 
@@ -147,12 +178,31 @@ def evaluate(
     env = env.envs[0]  # Unwrap to get single environment
     
     result  = _run_episode(model, env)
-    metrics = {k: v for k, v in result.items() if k != "portfolio_values"}
+    metrics = {k: v for k, v in result.items()
+               if k not in {"portfolio_values", "action_dist", "drawdown_analysis"}}
     metrics.update({
         "tickers":   "+".join(config.data.tickers),
         "reward_fn": reward_fn,
         "agent":     "SAC_multi",
     })
+
+    ad = result["action_dist"]
+    logger.info(
+        f"  Action distribution [eval | {reward_fn}]: "
+        f"Buy {ad['n_buy']} ({ad['pct_buy']:.1f}%) | "
+        f"Hold {ad['n_hold']} ({ad['pct_hold']:.1f}%) | "
+        f"Sell {ad['n_sell']} ({ad['pct_sell']:.1f}%)"
+    )
+
+    da = result["drawdown_analysis"]
+    if da:
+        logger.info(
+            f"  Drawdown reward analysis [eval | {reward_fn}]: "
+            f"mean_step_return={da['mean_step_return']:+.6f} | "
+            f"mean_penalty_term={da['mean_penalty_term']:.6f} | "
+            f"ratio={da['return_penalty_ratio']:.2f}x"
+        )
+
     return metrics, result["portfolio_values"]
 
 
@@ -271,7 +321,7 @@ def parse_args():
     parser.add_argument(
         "--timesteps",
         type=int,
-        default=200_000,
+        default=500_000,
         help="Total training timesteps per reward function.",
     )
     parser.add_argument(

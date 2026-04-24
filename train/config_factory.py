@@ -162,6 +162,8 @@ def print_config(config: TrainingConfig) -> None:
     print(f"  Transaction Cost: {config.env.transaction_cost*100:.3f}%")
     print(f"  Window Size: {config.env.window_size} days")
     print(f"  Reward Function: {config.env.reward_fn}")
+    if config.env.reward_fn in {"drawdown", "all"}:
+        print(f"  Drawdown Penalty: {config.env.drawdown_penalty}")
     
     print(f"\nData:")
     print(f"  Tickers: {len(config.data.tickers)} assets")
