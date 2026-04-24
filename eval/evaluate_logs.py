@@ -125,7 +125,7 @@ def parse_log_file(path: Path) -> list[dict]:
     return records
 
 
-def load_logs(logs_dir: Path) -> pd.DataFrame:
+def load_logs(logs_dir: Path, debug: bool = False, keep: str = "last") -> pd.DataFrame:
     all_records = []
     for f in sorted(logs_dir.glob("*.log")):
         if f.name.startswith("."):
@@ -138,15 +138,47 @@ def load_logs(logs_dir: Path) -> pd.DataFrame:
     if df.empty:
         raise SystemExit("No records parsed — check that log files match expected format.")
 
+    # ── Pre-dedup diagnostic ──────────────────────────────────────────────────
+    if debug:
+        diag_cols = ["source_file", "agent", "initial_capital", "reward_fn", "total_return"]
+        print("\n  [DEBUG] All records before deduplication:")
+        print("  " + "  ".join(f"{c:<35}" if c == "source_file" else f"{c:<15}" for c in diag_cols))
+        print("  " + "-" * 95)
+        for _, row in df[diag_cols].iterrows():
+            print("  " + f"  {row['source_file']:<35}{row['agent']:<15}"
+                  f"{str(row['initial_capital']):<15}{row['reward_fn']:<15}{row['total_return']:<15.2f}")
+
+    # ── Drop exact duplicates (identical run logged in multiple files) ─────────
+    exact_dedup_keys = ["agent", "initial_capital", "reward_fn",
+                        "total_return", "sharpe_ratio", "max_drawdown"]
     before = len(df)
-    df = df.drop_duplicates(
-        subset=["agent", "initial_capital", "reward_fn", "total_return", "sharpe_ratio", "max_drawdown"]
-    ).reset_index(drop=True)
-    dupes = before - len(df)
-    if dupes:
-        print(f"\n  Dropped {dupes} duplicate records (same run present in multiple log files).")
+    df = df.drop_duplicates(subset=exact_dedup_keys).reset_index(drop=True)
+    if (dropped := before - len(df)):
+        print(f"\n  Dropped {dropped} exact duplicates (same run in multiple files).")
 
     df["initial_capital"] = df["initial_capital"].astype(int)
+
+    # ── Detect batch conflicts: multiple distinct results per (agent, cap, rfn) ─
+    key = ["agent", "initial_capital", "reward_fn"]
+    counts = df.groupby(key).size()
+    conflicts = counts[counts > 1]
+    if not conflicts.empty:
+        print(f"\n  WARNING: {len(conflicts)} (agent, capital, reward_fn) combos have results")
+        print(f"  from multiple distinct batch jobs (different metrics, not exact duplicates).")
+        print(f"  Using --keep={keep!r} to resolve. Use --keep first|last to change.\n")
+        if debug:
+            print("  Conflicting keys:")
+            for idx in conflicts.index:
+                rows = df[(df["agent"] == idx[0]) & (df["initial_capital"] == idx[1]) & (df["reward_fn"] == idx[2])]
+                for _, r in rows.iterrows():
+                    print(f"    {idx}  total_return={r['total_return']:.2f}%  src={r['source_file']}")
+
+        # Keep first or last occurrence per (agent, capital, reward_fn)
+        if keep == "last":
+            df = df.groupby(key, sort=False).last().reset_index()
+        else:
+            df = df.groupby(key, sort=False).first().reset_index()
+
     return df
 
 
@@ -172,12 +204,9 @@ def print_config_table(df: pd.DataFrame):
 
 
 def build_summary_table(df: pd.DataFrame) -> pd.DataFrame:
-    pivot = df.pivot_table(
-        index=["agent", "initial_capital", "reward_fn"],
-        values=["total_return", "bah_return", "sharpe_ratio", "max_drawdown", "beat_bah"],
-        aggfunc="first",
-    ).reset_index().sort_values(["agent", "initial_capital", "reward_fn"])
-    return pivot
+    cols = ["agent", "initial_capital", "reward_fn",
+            "total_return", "bah_return", "sharpe_ratio", "max_drawdown", "beat_bah"]
+    return df[cols].sort_values(["agent", "initial_capital", "reward_fn"]).reset_index(drop=True)
 
 
 def print_summary_table(pivot: pd.DataFrame):
@@ -360,6 +389,11 @@ def main():
     )
     parser.add_argument("--logs-dir",   default="logs",        help="Directory with *.log files (default: logs/)")
     parser.add_argument("--output-dir", default="eval/output", help="Where to write outputs (default: eval/output/)")
+    parser.add_argument("--keep",       default="last",        choices=["first", "last"],
+                        help="When multiple batch jobs exist for the same (agent, capital, reward_fn), "
+                             "keep 'first' or 'last' occurrence (default: last)")
+    parser.add_argument("--debug",      action="store_true",
+                        help="Print every parsed record before deduplication and show conflict detail")
     args = parser.parse_args()
 
     logs_dir   = Path(args.logs_dir)
@@ -367,7 +401,7 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"\nParsing logs in: {logs_dir.resolve()}")
-    df = load_logs(logs_dir)
+    df = load_logs(logs_dir, debug=args.debug, keep=args.keep)
     print(f"\n  Total unique records: {len(df)}")
     print(f"  Agents: {sorted(df['agent'].unique())}")
     print(f"  Capitals: {sorted(df['initial_capital'].unique())}")
