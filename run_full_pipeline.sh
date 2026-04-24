@@ -5,9 +5,9 @@
 #SBATCH --gres=gpu:1
 #SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.log
 #SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.err
-#SBATCH --time=04:00:00
+#SBATCH --time=06:00:00
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=8
 #SBATCH --mem=16G
 #SBATCH --mail-type=BEGIN,END,FAIL
 #SBATCH --mail-user=hy1331@nyu.edu
