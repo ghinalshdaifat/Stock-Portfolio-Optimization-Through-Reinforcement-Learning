@@ -75,15 +75,16 @@ class SACConfig:
     """SAC algorithm hyperparameters (for large obs spaces)."""
     
     learning_rate: float = 3e-4
-    batch_size: int = 64                    # Reduced for 11.6k-dim obs
-    buffer_size: int = 100_000             # Replay buffer size
-    learning_starts: int = 5_000          # Steps before first update
-    train_freq: int = 4                    # Gradient updates per env step
-    tau: float = 0.005                     # Soft update coefficient
-    gamma: float = 0.99                    # Discount factor
-    ent_coef: str = "auto"                 # Auto-tune entropy coefficient
-    target_entropy: str = "auto"           # Auto-tune entropy target
-    handle_timeout_termination: bool = True  # Properly close episodes
+    batch_size: int = 64                     # Reduced for 11.6k-dim obs
+    buffer_size: int = 100_000               # Replay buffer size
+    optimize_memory_usage: bool = True       # halves replay buffer RAM
+    learning_starts: int = 5_000             # Steps before first update
+    train_freq: int = 4                      # Gradient updates per env step
+    tau: float = 0.005                       # Soft update coefficient
+    gamma: float = 0.99                      # Discount factor
+    ent_coef: str = "auto"                   # Auto-tune entropy coefficient
+    target_entropy: str = "auto"             # Auto-tune entropy target
+    handle_timeout_termination: bool = False # must be False when optimize_memory_usage=True
     verbose: int = 1
     device: str = "cuda"
     
