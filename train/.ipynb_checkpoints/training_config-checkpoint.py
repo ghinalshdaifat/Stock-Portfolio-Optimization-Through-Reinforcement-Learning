@@ -94,7 +94,7 @@ class SACConfig:
             "learning_rate": self.learning_rate,
             "batch_size": self.batch_size,
             "buffer_size": self.buffer_size,
-            "optimize_memory_usage": False,  # Can't use with handle_timeout_termination
+            "optimize_memory_usage": self.optimize_memory_usage,  # halves replay buffer RAM
             "replay_buffer_kwargs": {
                 "handle_timeout_termination": self.handle_timeout_termination,
             },
