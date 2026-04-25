@@ -1,0 +1,25 @@
+2026-04-12 15:04:46 | INFO | Logging to /scratch/hy1331/Stock-Portfolio-Optimization-RL/results/sac_multi/train_20260412_150446.txt
+2026-04-12 15:04:46 | INFO | ============================================================
+2026-04-12 15:04:46 | INFO | SAC Multi-Asset Training Run
+2026-04-12 15:04:46 | INFO |   Rewards   : ['pnl', 'sharpe', 'drawdown']
+2026-04-12 15:04:46 | INFO | ============================================================
+2026-04-12 15:04:46 | INFO | Running env check ...
+2026-04-12 15:04:46 | INFO | Loading train data for 29 tickers...
+Traceback (most recent call last):
+  File "/scratch/hy1331/Stock-Portfolio-Optimization-RL/train/train_sac_multi_asset.py", line 379, in <module>
+    main()
+  File "/scratch/hy1331/Stock-Portfolio-Optimization-RL/train/train_sac_multi_asset.py", line 335, in main
+    test_env = create_vectorized_env(config_test, split="train", n_envs=1, seed=args.seed)
+  File "/scratch/hy1331/Stock-Portfolio-Optimization-RL/train/config_factory.py", line 86, in create_vectorized_env
+    return DummyVecEnv(env_fns)
+  File "/home/hy1331/.conda/envs/rl_env/lib/python3.10/site-packages/stable_baselines3/common/vec_env/dummy_vec_env.py", line 31, in __init__
+    self.envs = [_patch_env(fn()) for fn in env_fns]
+  File "/home/hy1331/.conda/envs/rl_env/lib/python3.10/site-packages/stable_baselines3/common/vec_env/dummy_vec_env.py", line 31, in <listcomp>
+    self.envs = [_patch_env(fn()) for fn in env_fns]
+  File "/scratch/hy1331/Stock-Portfolio-Optimization-RL/train/config_factory.py", line 81, in make_env
+    env = create_trading_env(config, split=split)
+  File "/scratch/hy1331/Stock-Portfolio-Optimization-RL/train/config_factory.py", line 42, in create_trading_env
+    dfs = load_all_tickers(config.data.tickers, split, config.data.data_dir)
+  File "/scratch/hy1331/Stock-Portfolio-Optimization-RL/train/data_utils.py", line 63, in load_all_tickers
+    raise FileNotFoundError(f"CSV not found: {path}")
+FileNotFoundError: CSV not found: data/saved/full/AAPL_train.csv
