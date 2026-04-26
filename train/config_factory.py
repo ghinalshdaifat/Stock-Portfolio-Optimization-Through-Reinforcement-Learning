@@ -49,6 +49,7 @@ def create_trading_env(
         initial_capital=config.env.initial_capital,
         transaction_cost=config.env.transaction_cost,
         reward_fn=config.env.reward_fn,
+        drawdown_penalty=config.env.drawdown_penalty,
         render_mode=config.env.render_mode,
     )
     return env

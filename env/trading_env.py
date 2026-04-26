@@ -130,13 +130,15 @@ class PortfolioTradingEnv(gym.Env):
 
     def __init__(
         self,
-        dfs:              dict[str, pd.DataFrame],
-        feature_cols:     list[str],
-        window_size:      int   = WINDOW_SIZE,
-        initial_capital:  float = INITIAL_CAPITAL,
-        transaction_cost: float = TRANSACTION_COST,
-        reward_fn:        str   = "all",
-        render_mode:      Optional[str] = None,
+        dfs:               dict[str, pd.DataFrame],
+        feature_cols:      list[str],
+        window_size:       int   = WINDOW_SIZE,
+        initial_capital:   float = INITIAL_CAPITAL,
+        transaction_cost:  float = TRANSACTION_COST,
+        reward_fn:         str   = "all",
+        drawdown_penalty:  float = DRAWDOWN_PENALTY,
+        render_mode:       Optional[str] = None,
+        debug_reward:      bool  = False,
     ) -> None:
         super().__init__()
 
@@ -175,11 +177,13 @@ class PortfolioTradingEnv(gym.Env):
         self.feature_matrix = np.stack([df[feature_cols].to_numpy(dtype=np.float32) for df in aligned_dfs], axis=1)
 
         # Hyperparameters
-        self.window_size      = window_size
-        self.initial_capital  = initial_capital
-        self.transaction_cost = transaction_cost
-        self.reward_fn        = reward_fn
-        self.render_mode      = render_mode
+        self.window_size       = window_size
+        self.initial_capital   = initial_capital
+        self.transaction_cost  = transaction_cost
+        self.reward_fn         = reward_fn
+        self.drawdown_penalty  = drawdown_penalty
+        self.render_mode       = render_mode
+        self.debug_reward      = debug_reward
 
         # Gymnasium Spaces
         #   - Observation: flattened (window_size × n_assets × n_features,) vector.
@@ -257,9 +261,14 @@ class PortfolioTradingEnv(gym.Env):
         elif self.reward_fn == "drawdown":
             self._peak_value = max(self._peak_value, curr_value)
             drawdown = (self._peak_value - curr_value) / (self._peak_value + 1e-9)
-            penalty_term = DRAWDOWN_PENALTY * drawdown
+            penalty_term = self.drawdown_penalty * drawdown
             self._drawdown_terms.append(penalty_term)
-            return float(step_return - penalty_term)
+            raw_reward = float(step_return - penalty_term)
+            if self.debug_reward:
+                print(f"[debug] step={self._current_step} coef={self.drawdown_penalty} "
+                      f"dd={drawdown:.6f} penalty={penalty_term:.6f} "
+                      f"step_return={step_return:.6f} raw_reward={raw_reward:.6f}")
+            return raw_reward
         
         elif self.reward_fn == "all":
             # Combined reward: average of pnl, sharpe, and drawdown
@@ -276,7 +285,7 @@ class PortfolioTradingEnv(gym.Env):
             # Compute drawdown component
             self._peak_value = max(self._peak_value, curr_value)
             drawdown = (self._peak_value - curr_value) / (self._peak_value + 1e-9)
-            penalty_term = DRAWDOWN_PENALTY * drawdown
+            penalty_term = self.drawdown_penalty * drawdown
             self._drawdown_terms.append(penalty_term)
             drawdown_reward = float(step_return - penalty_term)
             
