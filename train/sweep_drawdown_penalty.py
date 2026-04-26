@@ -194,7 +194,7 @@ def run_one(config: TrainingConfig, agent: str, penalty: float) -> dict:
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--agent",      choices=["ppo", "sac"], default="ppo")
+    parser.add_argument("--agent",      choices=["ppo", "sac", "both"], default="both")
     parser.add_argument("--penalties",  nargs="+", type=float, default=DEFAULT_PENALTIES,
                         help="Drawdown penalty coefficients to sweep (default: 0.1 0.5 1.0 2.0)")
     parser.add_argument("--timesteps",  type=int, default=200_000,
@@ -207,16 +207,17 @@ def parse_args():
 def main():
     args = parse_args()
 
+    agents_to_run = ["ppo", "sac"] if args.agent == "both" else [args.agent]
+
     config = TrainingConfig()
-    config.agent      = args.agent
-    config.timesteps  = args.timesteps
-    config.seed       = args.seed
-    config.data.tickers = args.tickers if args.tickers else TICKERS
+    config.timesteps     = args.timesteps
+    config.seed          = args.seed
+    config.data.tickers  = args.tickers if args.tickers else TICKERS
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     logger.info("=" * 70)
-    logger.info(f"DRAWDOWN PENALTY SWEEP — agent={args.agent.upper()}")
+    logger.info(f"DRAWDOWN PENALTY SWEEP — agents={[a.upper() for a in agents_to_run]}")
     logger.info(f"  Penalties : {args.penalties}")
     logger.info(f"  Timesteps : {args.timesteps:,} per penalty value")
     logger.info(f"  Tickers   : {len(config.data.tickers)} assets")
@@ -224,35 +225,38 @@ def main():
 
     all_results = []
 
-    for penalty in args.penalties:
-        result = run_one(config, args.agent, penalty)
-        all_results.append({
-            "penalty":      penalty,
-            "reward_fn":    "drawdown",
-            "total_return": result["total_return"],
-            "bah_return":   result["bah_return"],
-            "beat_bah":     result["beat_bah"],
-            "sharpe_ratio": result["sharpe_ratio"],
-            "max_drawdown": result["max_drawdown"],
-            "pct_buy":      result["action_dist"]["pct_buy"],
-            "pct_hold":     result["action_dist"]["pct_hold"],
-            "pct_sell":     result["action_dist"]["pct_sell"],
-            "mean_step_return":  result["mean_step_return"],
-            "mean_penalty_term": result["mean_penalty_term"],
-        })
+    for agent in agents_to_run:
+        config.agent = agent
+        for penalty in args.penalties:
+            result = run_one(config, agent, penalty)
+            all_results.append({
+                "agent":        agent.upper(),
+                "penalty":      penalty,
+                "reward_fn":    "drawdown",
+                "total_return": result["total_return"],
+                "bah_return":   result["bah_return"],
+                "beat_bah":     result["beat_bah"],
+                "sharpe_ratio": result["sharpe_ratio"],
+                "max_drawdown": result["max_drawdown"],
+                "pct_buy":      result["action_dist"]["pct_buy"],
+                "pct_hold":     result["action_dist"]["pct_hold"],
+                "pct_sell":     result["action_dist"]["pct_sell"],
+                "mean_step_return":  result["mean_step_return"],
+                "mean_penalty_term": result["mean_penalty_term"],
+            })
 
-        # Print RESULTS SUMMARY in the standard parseable format
-        tr  = result["total_return"]
-        bah = result["bah_return"]
-        print("\n" + "=" * 60)
-        print("RESULTS SUMMARY")
-        print("=" * 60)
-        print(f"{'reward_fn':<12} {'total_return':>12} {'bah_return':>10} {'beat_bah':>9} "
-              f"{'sharpe_ratio':>12} {'max_drawdown':>12}")
-        beat = result["beat_bah"]
-        print(f"{'drawdown':<12} {tr:>+11.2%} {bah:>+9.2%} {str(beat):>9} "
-              f"{result['sharpe_ratio']:>12.6f} {result['max_drawdown']:>12.6f}")
-        print("=" * 60)
+            # Print RESULTS SUMMARY in the standard parseable format
+            tr  = result["total_return"]
+            bah = result["bah_return"]
+            print("\n" + "=" * 60)
+            print("RESULTS SUMMARY")
+            print("=" * 60)
+            print(f"{'reward_fn':<12} {'total_return':>12} {'bah_return':>10} {'beat_bah':>9} "
+                  f"{'sharpe_ratio':>12} {'max_drawdown':>12}")
+            beat = result["beat_bah"]
+            print(f"{'drawdown':<12} {tr:>+11.2%} {bah:>+9.2%} {str(beat):>9} "
+                  f"{result['sharpe_ratio']:>12.6f} {result['max_drawdown']:>12.6f}")
+            print("=" * 60)
 
     # Final comparison table
     df = pd.DataFrame(all_results)
@@ -268,8 +272,9 @@ def main():
     print(df.to_string(index=False))
     print("=" * 90)
 
-    df.to_csv(RESULTS_DIR / "sweep_results.csv", index=False)
-    logger.info(f"Sweep results saved → {RESULTS_DIR / 'sweep_results.csv'}")
+    csv_path = RESULTS_DIR / "sweep_results.csv"
+    df.to_csv(csv_path, index=False)
+    logger.info(f"Sweep results saved → {csv_path}")
 
 
 if __name__ == "__main__":

@@ -55,8 +55,7 @@ echo ""
 echo "============================================================"
 echo "  STEP 4: Drawdown penalty sweep (PPO + SAC, 200k steps each)"
 echo "============================================================"
-$PYTHON train/sweep_drawdown_penalty.py --agent ppo --timesteps 200000
-$PYTHON train/sweep_drawdown_penalty.py --agent sac --timesteps 200000
+$PYTHON train/sweep_drawdown_penalty.py --agent both --timesteps 200000
 
 echo ""
 echo "============================================================"

@@ -321,30 +321,35 @@ def plot_penalty_sweep(sweep_csv: Path, output_dir: Path):
         if df[col].dtype == object:
             df[col] = df[col].str.strip().str.rstrip("%").str.lstrip("+").astype(float)
 
-    penalties = df["penalty"].tolist()
-    bah = df["bah_return"].iloc[0]
+    agents    = sorted(df["agent"].unique()) if "agent" in df.columns else ["PPO"]
+    penalties = sorted(df["penalty"].unique())
+    bah       = df["bah_return"].iloc[0]
 
-    # ── Fig 1: performance metrics vs penalty ─────────────────────────────────
+    # ── Fig 1: performance metrics vs penalty (one line per agent) ────────────
     fig, axes = plt.subplots(1, 3, figsize=(15, 4))
     fig.suptitle("Drawdown Penalty Sweep — Performance vs Coefficient", fontsize=13, fontweight="bold")
 
-    metrics = [
+    perf_metrics = [
         ("total_return", "Total Return (%)", True),
         ("sharpe_ratio", "Sharpe Ratio",     False),
         ("max_drawdown", "Max Drawdown",     False),
     ]
-    for ax, (col, ylabel, show_bah) in zip(axes, metrics):
-        ax.plot(penalties, df[col], marker="o", linewidth=2, color="#4C72B0")
-        for x, y in zip(penalties, df[col]):
-            ax.annotate(f"{y:.3f}", (x, y), textcoords="offset points",
-                        xytext=(0, 8), ha="center", fontsize=8)
+    for ax, (col, ylabel, show_bah) in zip(axes, perf_metrics):
+        for agent in agents:
+            sub = df[df["agent"] == agent].sort_values("penalty") if "agent" in df.columns else df
+            color = AGENT_COLORS.get(agent, "#333333")
+            ax.plot(sub["penalty"], sub[col], marker="o", linewidth=2,
+                    color=color, label=agent)
+            for x, y in zip(sub["penalty"], sub[col]):
+                ax.annotate(f"{y:.3f}", (x, y), textcoords="offset points",
+                            xytext=(0, 8), ha="center", fontsize=7.5, color=color)
         if show_bah:
             ax.axhline(bah, color="crimson", linestyle="--", linewidth=1.4,
                        label=f"B&H ({bah:.2f}%)")
-            ax.legend(fontsize=8)
         ax.set_xlabel("Drawdown Penalty Coefficient")
         ax.set_ylabel(ylabel)
         ax.set_xticks(penalties)
+        ax.legend(fontsize=8)
         sns.despine(ax=ax)
 
     plt.tight_layout()
@@ -353,26 +358,28 @@ def plot_penalty_sweep(sweep_csv: Path, output_dir: Path):
     plt.close(fig)
     print(f"  Saved: {out.name}")
 
-    # ── Fig 2: action distribution vs penalty ─────────────────────────────────
-    fig, ax = plt.subplots(figsize=(7, 4))
+    # ── Fig 2: action distribution vs penalty (one subplot per agent) ─────────
+    fig, axes = plt.subplots(1, len(agents), figsize=(7 * len(agents), 4), squeeze=False)
     fig.suptitle("Drawdown Penalty Sweep — Action Distribution vs Coefficient",
                  fontsize=12, fontweight="bold")
 
-    x = np.arange(len(penalties))
-    width = 0.5
-    ax.bar(x, df["pct_buy"],  width, label="Buy",  color="#2ca02c", alpha=0.85)
-    ax.bar(x, df["pct_hold"], width, bottom=df["pct_buy"],
-           label="Hold", color="#ff7f0e", alpha=0.85)
-    ax.bar(x, df["pct_sell"], width, bottom=df["pct_buy"] + df["pct_hold"],
-           label="Sell", color="#d62728", alpha=0.85)
-
-    ax.set_xticks(x)
-    ax.set_xticklabels([str(p) for p in penalties])
-    ax.set_xlabel("Drawdown Penalty Coefficient")
-    ax.set_ylabel("Action Share (%)")
-    ax.set_ylim(0, 110)
-    ax.legend(fontsize=9)
-    sns.despine(ax=ax)
+    for ax, agent in zip(axes[0], agents):
+        sub = df[df["agent"] == agent].sort_values("penalty") if "agent" in df.columns else df
+        x = np.arange(len(sub))
+        width = 0.5
+        ax.bar(x, sub["pct_buy"],  width, label="Buy",  color="#2ca02c", alpha=0.85)
+        ax.bar(x, sub["pct_hold"], width, bottom=sub["pct_buy"],
+               label="Hold", color="#ff7f0e", alpha=0.85)
+        ax.bar(x, sub["pct_sell"], width, bottom=sub["pct_buy"] + sub["pct_hold"],
+               label="Sell", color="#d62728", alpha=0.85)
+        ax.set_xticks(x)
+        ax.set_xticklabels([str(p) for p in sub["penalty"]])
+        ax.set_xlabel("Drawdown Penalty Coefficient")
+        ax.set_ylabel("Action Share (%)")
+        ax.set_ylim(0, 110)
+        ax.set_title(agent, fontweight="bold")
+        ax.legend(fontsize=9)
+        sns.despine(ax=ax)
 
     plt.tight_layout()
     out = output_dir / "sweep_action_distribution.png"
@@ -380,18 +387,23 @@ def plot_penalty_sweep(sweep_csv: Path, output_dir: Path):
     plt.close(fig)
     print(f"  Saved: {out.name}")
 
-    # ── Fig 3: mean_penalty_term vs penalty (sanity check) ────────────────────
+    # ── Fig 3: mean_penalty_term vs penalty (one line per agent) ─────────────
     fig, ax = plt.subplots(figsize=(6, 4))
     fig.suptitle("Drawdown Penalty Sweep — Mean Penalty Term vs Coefficient",
                  fontsize=12, fontweight="bold")
 
-    ax.plot(penalties, df["mean_penalty_term"], marker="o", linewidth=2, color="#9467bd")
-    for x_val, y_val in zip(penalties, df["mean_penalty_term"]):
-        ax.annotate(f"{y_val:.4f}", (x_val, y_val), textcoords="offset points",
-                    xytext=(0, 8), ha="center", fontsize=8)
+    for agent in agents:
+        sub = df[df["agent"] == agent].sort_values("penalty") if "agent" in df.columns else df
+        color = AGENT_COLORS.get(agent, "#333333")
+        ax.plot(sub["penalty"], sub["mean_penalty_term"], marker="o", linewidth=2,
+                color=color, label=agent)
+        for x_val, y_val in zip(sub["penalty"], sub["mean_penalty_term"]):
+            ax.annotate(f"{y_val:.4f}", (x_val, y_val), textcoords="offset points",
+                        xytext=(0, 8), ha="center", fontsize=7.5, color=color)
     ax.set_xlabel("Drawdown Penalty Coefficient")
     ax.set_ylabel("Mean Penalty Term per Step")
     ax.set_xticks(penalties)
+    ax.legend(fontsize=9)
     sns.despine(ax=ax)
 
     plt.tight_layout()
