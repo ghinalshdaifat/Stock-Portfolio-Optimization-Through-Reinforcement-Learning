@@ -1,0 +1,37 @@
+============================================================
+  Drawdown penalty sweep (PPO + SAC, 200k steps each)
+============================================================
+
+======================================================================
+TRAINING CONFIGURATION
+======================================================================
+
+Agent: PPO
+Timesteps: 200,000
+Seed: 42
+
+Environment:
+  Initial Capital: $100,000
+  Transaction Cost: 0.200%
+  Window Size: 20 days
+  Reward Function: drawdown
+  Drawdown Penalty: 0.1
+
+Data:
+  Tickers: 29 assets
+  Directory: data/saved/full
+
+PPO Hyperparameters:
+  learning_rate: 0.0003
+  batch_size: 64
+  n_steps: 2048
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.01
+  device: cuda
+
+======================================================================
+
+Using cuda device

@@ -3,8 +3,8 @@
 #SBATCH --account=cims_ga_1003-2026sp
 #SBATCH --partition=c12m85-a100-1
 #SBATCH --gres=gpu:1
-#SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.log
-#SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.err
+#SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/dd_sweep_%j.log
+#SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/dd_sweep_%j.err
 #SBATCH --time=08:00:00
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
