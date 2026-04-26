@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """
-evaluate_logs.py — Parse capital sweep training logs and produce tables + plots.
+evaluate_logs.py — Parse training logs and produce tables + plots.
 
 Run from the project root:
     python eval/evaluate_logs.py [--logs-dir logs/] [--output-dir eval/output/]
 
 Outputs (inside --output-dir):
-    results.csv              full parsed records (one row per agent × capital × reward_fn)
-    summary_table.csv        pivoted summary
-    total_return.png         grouped bar: total return by capital, agent, reward_fn
-    sharpe_ratio.png         grouped bar: sharpe ratio
-    max_drawdown.png         grouped bar: max drawdown
-    heatmap_total_return.png agent × capital heatmap for total return
-    heatmap_sharpe_ratio.png agent × capital heatmap for sharpe ratio
-    beat_bah.png             ✓/✗ heatmap showing which configs beat buy-and-hold
-    capital_sensitivity.png  line plots: all metrics vs capital
+    results.csv                  full parsed records (one row per agent × reward_fn)
+    summary_table.csv            summary sorted by agent × reward_fn
+    total_return.png             grouped bar: PPO vs SAC by reward function
+    sharpe_ratio.png             grouped bar: Sharpe ratio
+    max_drawdown.png             grouped bar: max drawdown
+    heatmap_total_return.png     agent × reward_fn heatmap for total return
+    heatmap_sharpe_ratio.png     agent × reward_fn heatmap for Sharpe ratio
+    sweep_performance.png        penalty sweep: return / Sharpe / drawdown vs coefficient
+    sweep_action_distribution.png penalty sweep: buy/hold/sell share vs coefficient
+    sweep_penalty_term.png       penalty sweep: mean penalty term vs coefficient (sanity)
 """
 
 import re
@@ -57,7 +58,6 @@ def _parse_config(seg: str) -> dict:
         "agent":            _re_str(r"Agent:\s*(\S+)", seg),
         "timesteps":        _re_int(r"Timesteps:\s*([\d,]+)", seg),
         "seed":             _re_int(r"Seed:\s*(\d+)", seg),
-        "initial_capital":  _re_int(r"Initial Capital:\s*\$([\d,]+)", seg),
         "transaction_cost": _re_float(r"Transaction Cost:\s*([\d.]+)%", seg),
         "window_size":      _re_int(r"Window Size:\s*(\d+)\s*days", seg),
         "train_reward_fn":  _re_str(r"Reward Function:\s*(\S+)", seg),
@@ -126,11 +126,22 @@ def parse_log_file(path: Path) -> list[dict]:
     return records
 
 
-def load_logs(logs_dir: Path, debug: bool = False, keep: str = "last") -> pd.DataFrame:
+def load_logs(logs_dir: Path, debug: bool = False) -> pd.DataFrame:
+    # Collect all rl_portfolio_<jobid>.log and rl_portfolio_<jobid>.err files,
+    # then restrict to the single latest job (highest numeric job ID).
+    candidates = [
+        f for f in logs_dir.iterdir()
+        if re.match(r"rl_portfolio_\d+\.(log|err)$", f.name)
+    ]
+    if not candidates:
+        raise SystemExit(f"No rl_portfolio_<jobid>.log/.err files found in {logs_dir}")
+
+    latest_job_id = max(int(re.search(r"rl_portfolio_(\d+)\.", f.name).group(1)) for f in candidates)
+    selected = sorted(f for f in candidates if f"rl_portfolio_{latest_job_id}." in f.name)
+    print(f"\n  Latest job ID: {latest_job_id}  ({len(selected)} file(s): {[f.name for f in selected]})")
+
     all_records = []
-    for f in sorted(logs_dir.glob("*.log")):
-        if f.name.startswith("."):
-            continue
+    for f in selected:
         records = parse_log_file(f)
         print(f"  {f.name}: {len(records)} records")
         all_records.extend(records)
@@ -141,44 +152,33 @@ def load_logs(logs_dir: Path, debug: bool = False, keep: str = "last") -> pd.Dat
 
     # ── Pre-dedup diagnostic ──────────────────────────────────────────────────
     if debug:
-        diag_cols = ["source_file", "agent", "initial_capital", "reward_fn", "total_return"]
+        diag_cols = ["source_file", "agent", "reward_fn", "total_return"]
         print("\n  [DEBUG] All records before deduplication:")
         print("  " + "  ".join(f"{c:<35}" if c == "source_file" else f"{c:<15}" for c in diag_cols))
-        print("  " + "-" * 95)
+        print("  " + "-" * 80)
         for _, row in df[diag_cols].iterrows():
             print("  " + f"  {row['source_file']:<35}{row['agent']:<15}"
-                  f"{str(row['initial_capital']):<15}{row['reward_fn']:<15}{row['total_return']:<15.2f}")
+                  f"{row['reward_fn']:<15}{row['total_return']:<15.2f}")
 
-    # ── Drop exact duplicates (identical run logged in multiple files) ─────────
-    exact_dedup_keys = ["agent", "initial_capital", "reward_fn",
-                        "total_return", "sharpe_ratio", "max_drawdown"]
+    # ── Drop exact duplicates (same run logged in both .log and .err) ─────────
+    exact_dedup_keys = ["agent", "reward_fn", "total_return", "sharpe_ratio", "max_drawdown"]
     before = len(df)
     df = df.drop_duplicates(subset=exact_dedup_keys).reset_index(drop=True)
     if (dropped := before - len(df)):
-        print(f"\n  Dropped {dropped} exact duplicates (same run in multiple files).")
+        print(f"\n  Dropped {dropped} exact duplicates.")
 
-    df["initial_capital"] = df["initial_capital"].astype(int)
-
-    # ── Detect batch conflicts: multiple distinct results per (agent, cap, rfn) ─
-    key = ["agent", "initial_capital", "reward_fn"]
+    # ── Warn on remaining conflicts ───────────────────────────────────────────
+    key = ["agent", "reward_fn"]
     counts = df.groupby(key).size()
     conflicts = counts[counts > 1]
     if not conflicts.empty:
-        print(f"\n  WARNING: {len(conflicts)} (agent, capital, reward_fn) combos have results")
-        print(f"  from multiple distinct batch jobs (different metrics, not exact duplicates).")
-        print(f"  Using --keep={keep!r} to resolve. Use --keep first|last to change.\n")
+        print(f"\n  WARNING: {len(conflicts)} (agent, reward_fn) combos have multiple distinct results.")
         if debug:
-            print("  Conflicting keys:")
             for idx in conflicts.index:
-                rows = df[(df["agent"] == idx[0]) & (df["initial_capital"] == idx[1]) & (df["reward_fn"] == idx[2])]
+                rows = df[(df["agent"] == idx[0]) & (df["reward_fn"] == idx[1])]
                 for _, r in rows.iterrows():
                     print(f"    {idx}  total_return={r['total_return']:.2f}%  src={r['source_file']}")
-
-        # Keep first or last occurrence per (agent, capital, reward_fn)
-        if keep == "last":
-            df = df.groupby(key, sort=False).last().reset_index()
-        else:
-            df = df.groupby(key, sort=False).first().reset_index()
+        df = df.groupby(key, sort=False).last().reset_index()
 
     return df
 
@@ -186,122 +186,102 @@ def load_logs(logs_dir: Path, debug: bool = False, keep: str = "last") -> pd.Dat
 # ── Tables ────────────────────────────────────────────────────────────────────
 
 def print_config_table(df: pd.DataFrame):
-    ppo_cols = ["agent", "initial_capital", "timesteps", "seed", "batch_size",
+    ppo_cols = ["agent", "timesteps", "seed", "batch_size",
                 "n_steps", "n_epochs", "learning_rate", "gamma", "gae_lambda",
                 "clip_range", "ent_coef", "transaction_cost", "window_size"]
-    sac_cols = ["agent", "initial_capital", "timesteps", "seed", "batch_size",
+    sac_cols = ["agent", "timesteps", "seed", "batch_size",
                 "buffer_size", "learning_starts", "train_freq", "tau",
                 "learning_rate", "gamma", "ent_coef", "transaction_cost", "window_size"]
 
     for agent, cols in [("PPO", ppo_cols), ("SAC", sac_cols)]:
-        sub = df[df["agent"] == agent].drop_duplicates(subset=["agent", "initial_capital"])
+        sub = df[df["agent"] == agent].drop_duplicates(subset=["agent"])
         if sub.empty:
             continue
         existing = [c for c in cols if c in sub.columns and sub[c].notna().any()]
         print(f"\n{'─' * 64}")
         print(f"  {agent} Configuration")
         print(f"{'─' * 64}")
-        print(sub[existing].sort_values("initial_capital").to_string(index=False))
+        print(sub[existing].to_string(index=False))
 
 
 def build_summary_table(df: pd.DataFrame) -> pd.DataFrame:
-    cols = ["agent", "initial_capital", "reward_fn",
+    cols = ["agent", "reward_fn",
             "total_return", "bah_return", "sharpe_ratio", "max_drawdown", "beat_bah"]
-    return df[cols].sort_values(["agent", "initial_capital", "reward_fn"]).reset_index(drop=True)
+    return df[cols].sort_values(["agent", "reward_fn"]).reset_index(drop=True)
 
 
 def print_summary_table(pivot: pd.DataFrame):
     fmt = pivot.copy()
-    fmt["total_return"]    = fmt["total_return"].map(lambda x: f"{x:+.2f}%")
-    fmt["bah_return"]      = fmt["bah_return"].map(lambda x: f"{x:+.2f}%")
-    fmt["sharpe_ratio"]    = fmt["sharpe_ratio"].map(lambda x: f"{x:.4f}")
-    fmt["max_drawdown"]    = fmt["max_drawdown"].map(lambda x: f"{x:.4f}")
-    fmt["beat_bah"]        = fmt["beat_bah"].map(lambda x: "Yes" if x else "No")
-    fmt["initial_capital"] = fmt["initial_capital"].map(lambda x: f"${x:,}")
+    fmt["total_return"] = fmt["total_return"].map(lambda x: f"{x:+.2f}%")
+    fmt["bah_return"]   = fmt["bah_return"].map(lambda x: f"{x:+.2f}%")
+    fmt["sharpe_ratio"] = fmt["sharpe_ratio"].map(lambda x: f"{x:.4f}")
+    fmt["max_drawdown"] = fmt["max_drawdown"].map(lambda x: f"{x:.4f}")
+    fmt["beat_bah"]     = fmt["beat_bah"].map(lambda x: "Yes" if x else "No")
     fmt = fmt.rename(columns={
-        "agent": "Agent", "initial_capital": "Capital", "reward_fn": "Reward Fn",
+        "agent": "Agent", "reward_fn": "Reward Fn",
         "total_return": "Total Return", "bah_return": "B&H Return",
         "beat_bah": "Beat B&H", "sharpe_ratio": "Sharpe", "max_drawdown": "Max Drawdown",
     })
-    print("\n" + "=" * 90)
+    print("\n" + "=" * 75)
     print("RESULTS SUMMARY")
-    print("=" * 90)
+    print("=" * 75)
     print(fmt.to_string(index=False))
-    print("=" * 90)
+    print("=" * 75)
 
 
 # ── Plot constants ────────────────────────────────────────────────────────────
 
 REWARD_FN_ORDER  = ["pnl", "sharpe", "drawdown"]
-CAPITAL_ORDER    = [50_000, 100_000, 500_000]
-CAPITAL_LABELS   = {50_000: "$50k", 100_000: "$100k", 500_000: "$500k"}
 AGENT_COLORS     = {"PPO": "#4C72B0", "SAC": "#DD8452"}
-REWARD_FN_TITLES = {"pnl": "PnL Reward", "sharpe": "Sharpe Reward", "drawdown": "Drawdown Reward"}
-
-
-def _clabel(v):
-    return CAPITAL_LABELS.get(int(v), f"${int(v):,}")
+REWARD_FN_TITLES = {"pnl": "PnL", "sharpe": "Sharpe", "drawdown": "Drawdown"}
 
 
 # ── Plot functions ────────────────────────────────────────────────────────────
 
-def _grouped_bar(ax, df_sub, metric, agents, capitals, ylabel, title, bah_value=None):
-    x = np.arange(len(capitals))
-    width = 0.35
+def plot_metric(df, metric, ylabel, title, out_path, add_bah=False):
+    agents  = sorted(df["agent"].unique())
+    rfns    = [r for r in REWARD_FN_ORDER if r in df["reward_fn"].unique()]
+    x       = np.arange(len(rfns))
+    width   = 0.35
     offsets = np.linspace(-(len(agents) - 1) / 2, (len(agents) - 1) / 2, len(agents)) * width
 
+    fig, ax = plt.subplots(figsize=(8, 5))
     max_val = 0.0
     for offset, agent in zip(offsets, agents):
-        values = []
-        for cap in capitals:
-            mask = (df_sub["agent"] == agent) & (df_sub["initial_capital"] == cap)
-            row = df_sub[mask]
-            values.append(row[metric].iloc[0] if not row.empty else np.nan)
-        bars = ax.bar(x + offset, values, width, label=agent,
-                      color=AGENT_COLORS.get(agent), alpha=0.85, edgecolor="white")
-        for v in values:
-            if not np.isnan(v):
-                max_val = max(max_val, v)
+        values = [
+            df.loc[(df["agent"] == agent) & (df["reward_fn"] == r), metric].iloc[0]
+            if not df[(df["agent"] == agent) & (df["reward_fn"] == r)].empty else np.nan
+            for r in rfns
+        ]
+        ax.bar(x + offset, values, width, label=agent,
+               color=AGENT_COLORS.get(agent), alpha=0.85, edgecolor="white")
+        max_val = max(max_val, *[v for v in values if not np.isnan(v)], 0)
 
-    if bah_value is not None:
-        ax.axhline(bah_value, color="crimson", linestyle="--", linewidth=1.4,
-                   label=f"B&H ({bah_value:.2f}%)", zorder=3)
+    if add_bah:
+        bah = df["bah_return"].mean()
+        ax.axhline(bah, color="crimson", linestyle="--", linewidth=1.4,
+                   label=f"B&H ({bah:.2f}%)", zorder=3)
+        max_val = max(max_val, bah)
 
-    # Annotate bars after ylim is set
-    ax.set_ylim(0, max(max_val, bah_value or 0) * 1.18 if max_val > 0 else 1)
+    ax.set_ylim(0, max_val * 1.18 if max_val > 0 else 1)
     for offset, agent in zip(offsets, agents):
-        values = []
-        for cap in capitals:
-            mask = (df_sub["agent"] == agent) & (df_sub["initial_capital"] == cap)
-            row = df_sub[mask]
-            values.append(row[metric].iloc[0] if not row.empty else np.nan)
+        values = [
+            df.loc[(df["agent"] == agent) & (df["reward_fn"] == r), metric].iloc[0]
+            if not df[(df["agent"] == agent) & (df["reward_fn"] == r)].empty else np.nan
+            for r in rfns
+        ]
         for xi, val in zip(x + offset, values):
             if not np.isnan(val):
                 ax.text(xi, val + ax.get_ylim()[1] * 0.012,
-                        f"{val:.2f}", ha="center", va="bottom", fontsize=7.5)
+                        f"{val:.2f}", ha="center", va="bottom", fontsize=8)
 
     ax.set_xticks(x)
-    ax.set_xticklabels([_clabel(c) for c in capitals])
-    ax.set_xlabel("Initial Capital")
+    ax.set_xticklabels([REWARD_FN_TITLES.get(r, r) for r in rfns])
+    ax.set_xlabel("Reward Function")
     ax.set_ylabel(ylabel)
     ax.set_title(title, fontweight="bold")
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=9)
     sns.despine(ax=ax)
-
-
-def plot_metric_by_reward_fn(df, metric, ylabel, title, out_path, add_bah=False):
-    agents   = sorted(df["agent"].unique())
-    capitals = [c for c in CAPITAL_ORDER if c in df["initial_capital"].unique()]
-
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
-    fig.suptitle(title, fontsize=13, fontweight="bold")
-
-    for ax, rfn in zip(axes, REWARD_FN_ORDER):
-        df_sub = df[df["reward_fn"] == rfn]
-        bah = df_sub["bah_return"].mean() if add_bah and not df_sub.empty else None
-        _grouped_bar(ax, df_sub, metric, agents, capitals, ylabel,
-                     REWARD_FN_TITLES[rfn], bah_value=bah)
-
     plt.tight_layout()
     fig.savefig(out_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -309,90 +289,130 @@ def plot_metric_by_reward_fn(df, metric, ylabel, title, out_path, add_bah=False)
 
 
 def plot_heatmap(df, metric, title, out_path, fmt=".3f"):
-    agents   = sorted(df["agent"].unique())
-    capitals = [c for c in CAPITAL_ORDER if c in df["initial_capital"].unique()]
+    agents  = sorted(df["agent"].unique())
+    rfns    = [r for r in REWARD_FN_ORDER if r in df["reward_fn"].unique()]
+    col_labels = [REWARD_FN_TITLES.get(r, r) for r in rfns]
 
-    fig, axes = plt.subplots(1, len(REWARD_FN_ORDER), figsize=(14, 3.5))
-    fig.suptitle(title, fontsize=13, fontweight="bold")
+    mat = pd.DataFrame(index=agents, columns=col_labels, dtype=float)
+    for agent in agents:
+        for rfn, col in zip(rfns, col_labels):
+            mask = (df["agent"] == agent) & (df["reward_fn"] == rfn)
+            row = df[mask]
+            mat.loc[agent, col] = row[metric].iloc[0] if not row.empty else np.nan
 
-    for ax, rfn in zip(axes, REWARD_FN_ORDER):
-        df_sub = df[df["reward_fn"] == rfn]
-        mat = pd.DataFrame(index=agents, columns=[_clabel(c) for c in capitals], dtype=float)
-        for agent in agents:
-            for cap in capitals:
-                mask = (df_sub["agent"] == agent) & (df_sub["initial_capital"] == cap)
-                row = df_sub[mask]
-                mat.loc[agent, _clabel(cap)] = row[metric].iloc[0] if not row.empty else np.nan
-        sns.heatmap(mat.astype(float), ax=ax, annot=True, fmt=fmt,
-                    cmap="RdYlGn", linewidths=0.5, cbar=True, annot_kws={"size": 10})
-        ax.set_title(REWARD_FN_TITLES[rfn], fontweight="bold")
-        ax.set_xlabel("Initial Capital")
-        ax.set_ylabel("")
-
+    fig, ax = plt.subplots(figsize=(7, 3))
+    sns.heatmap(mat.astype(float), ax=ax, annot=True, fmt=fmt,
+                cmap="RdYlGn", linewidths=0.5, cbar=True, annot_kws={"size": 11})
+    ax.set_title(title, fontweight="bold")
+    ax.set_xlabel("Reward Function")
+    ax.set_ylabel("Agent")
     plt.tight_layout()
     fig.savefig(out_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     print(f"  Saved: {out_path.name}")
 
 
-def plot_capital_sensitivity(df, out_path):
-    agents   = sorted(df["agent"].unique())
-    capitals = [c for c in CAPITAL_ORDER if c in df["initial_capital"].unique()]
-    clabels  = [_clabel(c) for c in capitals]
-    metrics  = [
-        ("total_return", "Total Return (%)"),
-        ("sharpe_ratio", "Sharpe Ratio"),
-        ("max_drawdown", "Max Drawdown"),
+# ── Drawdown penalty sweep plots ──────────────────────────────────────────────
+
+def plot_penalty_sweep(sweep_csv: Path, output_dir: Path):
+    df = pd.read_csv(sweep_csv)
+
+    for col in ("total_return", "bah_return", "pct_buy", "pct_hold", "pct_sell"):
+        if df[col].dtype == object:
+            df[col] = df[col].str.strip().str.rstrip("%").str.lstrip("+").astype(float)
+
+    penalties = df["penalty"].tolist()
+    bah = df["bah_return"].iloc[0]
+
+    # ── Fig 1: performance metrics vs penalty ─────────────────────────────────
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    fig.suptitle("Drawdown Penalty Sweep — Performance vs Coefficient", fontsize=13, fontweight="bold")
+
+    metrics = [
+        ("total_return", "Total Return (%)", True),
+        ("sharpe_ratio", "Sharpe Ratio",     False),
+        ("max_drawdown", "Max Drawdown",     False),
     ]
-
-    fig, axes = plt.subplots(len(metrics), len(REWARD_FN_ORDER), figsize=(16, 10))
-    fig.suptitle("Capital Sensitivity", fontsize=14, fontweight="bold")
-
-    for row_i, (metric, mlabel) in enumerate(metrics):
-        for col_i, rfn in enumerate(REWARD_FN_ORDER):
-            ax = axes[row_i][col_i]
-            df_sub = df[df["reward_fn"] == rfn]
-            if row_i == 0:
-                ax.set_title(REWARD_FN_TITLES[rfn], fontweight="bold")
-            for agent in agents:
-                vals = []
-                for cap in capitals:
-                    mask = (df_sub["agent"] == agent) & (df_sub["initial_capital"] == cap)
-                    r = df_sub[mask]
-                    vals.append(r[metric].iloc[0] if not r.empty else np.nan)
-                ax.plot(clabels, vals, marker="o", label=agent,
-                        color=AGENT_COLORS.get(agent), linewidth=2, markersize=7)
-                for xi, val in enumerate(vals):
-                    if not np.isnan(val):
-                        ax.annotate(f"{val:.2f}", (clabels[xi], val),
-                                    textcoords="offset points", xytext=(0, 7),
-                                    ha="center", fontsize=7.5)
-            if col_i == 0:
-                ax.set_ylabel(mlabel, fontsize=9)
-            ax.set_xlabel("Initial Capital", fontsize=8)
+    for ax, (col, ylabel, show_bah) in zip(axes, metrics):
+        ax.plot(penalties, df[col], marker="o", linewidth=2, color="#4C72B0")
+        for x, y in zip(penalties, df[col]):
+            ax.annotate(f"{y:.3f}", (x, y), textcoords="offset points",
+                        xytext=(0, 8), ha="center", fontsize=8)
+        if show_bah:
+            ax.axhline(bah, color="crimson", linestyle="--", linewidth=1.4,
+                       label=f"B&H ({bah:.2f}%)")
             ax.legend(fontsize=8)
-            ax.grid(alpha=0.3)
-            sns.despine(ax=ax)
+        ax.set_xlabel("Drawdown Penalty Coefficient")
+        ax.set_ylabel(ylabel)
+        ax.set_xticks(penalties)
+        sns.despine(ax=ax)
 
     plt.tight_layout()
-    fig.savefig(out_path, dpi=150, bbox_inches="tight")
+    out = output_dir / "sweep_performance.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight")
     plt.close(fig)
-    print(f"  Saved: {out_path.name}")
+    print(f"  Saved: {out.name}")
+
+    # ── Fig 2: action distribution vs penalty ─────────────────────────────────
+    fig, ax = plt.subplots(figsize=(7, 4))
+    fig.suptitle("Drawdown Penalty Sweep — Action Distribution vs Coefficient",
+                 fontsize=12, fontweight="bold")
+
+    x = np.arange(len(penalties))
+    width = 0.5
+    ax.bar(x, df["pct_buy"],  width, label="Buy",  color="#2ca02c", alpha=0.85)
+    ax.bar(x, df["pct_hold"], width, bottom=df["pct_buy"],
+           label="Hold", color="#ff7f0e", alpha=0.85)
+    ax.bar(x, df["pct_sell"], width, bottom=df["pct_buy"] + df["pct_hold"],
+           label="Sell", color="#d62728", alpha=0.85)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(p) for p in penalties])
+    ax.set_xlabel("Drawdown Penalty Coefficient")
+    ax.set_ylabel("Action Share (%)")
+    ax.set_ylim(0, 110)
+    ax.legend(fontsize=9)
+    sns.despine(ax=ax)
+
+    plt.tight_layout()
+    out = output_dir / "sweep_action_distribution.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  Saved: {out.name}")
+
+    # ── Fig 3: mean_penalty_term vs penalty (sanity check) ────────────────────
+    fig, ax = plt.subplots(figsize=(6, 4))
+    fig.suptitle("Drawdown Penalty Sweep — Mean Penalty Term vs Coefficient",
+                 fontsize=12, fontweight="bold")
+
+    ax.plot(penalties, df["mean_penalty_term"], marker="o", linewidth=2, color="#9467bd")
+    for x_val, y_val in zip(penalties, df["mean_penalty_term"]):
+        ax.annotate(f"{y_val:.4f}", (x_val, y_val), textcoords="offset points",
+                    xytext=(0, 8), ha="center", fontsize=8)
+    ax.set_xlabel("Drawdown Penalty Coefficient")
+    ax.set_ylabel("Mean Penalty Term per Step")
+    ax.set_xticks(penalties)
+    sns.despine(ax=ax)
+
+    plt.tight_layout()
+    out = output_dir / "sweep_penalty_term.png"
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  Saved: {out.name}")
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Parse capital sweep logs and generate tables + plots.",
+        description="Parse training logs and generate tables + plots.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--logs-dir",   default="logs",        help="Directory with *.log files (default: logs/)")
+    parser.add_argument("--logs-dir",   default="logs",        help="Directory with rl_portfolio_*.log/.err files (default: logs/)")
     parser.add_argument("--output-dir", default="eval/output", help="Where to write outputs (default: eval/output/)")
-    parser.add_argument("--keep",       default="last",        choices=["first", "last"],
-                        help="When multiple batch jobs exist for the same (agent, capital, reward_fn), "
-                             "keep 'first' or 'last' occurrence (default: last)")
+    parser.add_argument("--sweep-csv",  default="results/drawdown_penalty_sweep/sweep_results.csv",
+                        help="Path to sweep_results.csv (default: results/drawdown_penalty_sweep/sweep_results.csv)")
     parser.add_argument("--debug",      action="store_true",
                         help="Print every parsed record before deduplication and show conflict detail")
     args = parser.parse_args()
@@ -402,55 +422,44 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"\nParsing logs in: {logs_dir.resolve()}")
-    df = load_logs(logs_dir, debug=args.debug, keep=args.keep)
+    df = load_logs(logs_dir, debug=args.debug)
     print(f"\n  Total unique records: {len(df)}")
     print(f"  Agents: {sorted(df['agent'].unique())}")
-    print(f"  Capitals: {sorted(df['initial_capital'].unique())}")
     print(f"  Reward fns: {sorted(df['reward_fn'].unique())}")
 
-    # Save raw CSV
     df.to_csv(output_dir / "results.csv", index=False)
     print(f"\n  Saved: results.csv")
 
-    # Config tables
     print_config_table(df)
 
-    # Summary table
     pivot = build_summary_table(df)
     print_summary_table(pivot)
     pivot.to_csv(output_dir / "summary_table.csv", index=False)
     print(f"  Saved: summary_table.csv")
 
-    # Plots
     sns.set_theme(style="whitegrid", palette="muted")
     print("\nGenerating plots...")
 
-    plot_metric_by_reward_fn(
-        df, "total_return", "Total Return (%)",
-        "Total Return by Capital and Reward Function",
-        output_dir / "total_return.png", add_bah=True,
-    )
-    plot_metric_by_reward_fn(
-        df, "sharpe_ratio", "Sharpe Ratio",
-        "Sharpe Ratio by Capital and Reward Function",
-        output_dir / "sharpe_ratio.png",
-    )
-    plot_metric_by_reward_fn(
-        df, "max_drawdown", "Max Drawdown",
-        "Max Drawdown by Capital and Reward Function",
-        output_dir / "max_drawdown.png",
-    )
-    plot_heatmap(
-        df, "total_return",
-        "Total Return — PPO vs SAC",
-        output_dir / "heatmap_total_return.png",
-    )
-    plot_heatmap(
-        df, "sharpe_ratio",
-        "Sharpe Ratio — PPO vs SAC",
-        output_dir / "heatmap_sharpe_ratio.png",
-    )
-    plot_capital_sensitivity(df, output_dir / "capital_sensitivity.png")
+    plot_metric(df, "total_return", "Total Return (%)",
+                "Total Return — PPO vs SAC by Reward Function",
+                output_dir / "total_return.png", add_bah=True)
+    plot_metric(df, "sharpe_ratio", "Sharpe Ratio",
+                "Sharpe Ratio — PPO vs SAC by Reward Function",
+                output_dir / "sharpe_ratio.png")
+    plot_metric(df, "max_drawdown", "Max Drawdown",
+                "Max Drawdown — PPO vs SAC by Reward Function",
+                output_dir / "max_drawdown.png")
+    plot_heatmap(df, "total_return", "Total Return — PPO vs SAC",
+                 output_dir / "heatmap_total_return.png")
+    plot_heatmap(df, "sharpe_ratio", "Sharpe Ratio — PPO vs SAC",
+                 output_dir / "heatmap_sharpe_ratio.png")
+
+    sweep_csv = Path(args.sweep_csv)
+    if sweep_csv.exists():
+        print("\nGenerating penalty sweep plots...")
+        plot_penalty_sweep(sweep_csv, output_dir)
+    else:
+        print(f"\n  Skipping penalty sweep plots (not found: {sweep_csv})")
 
     print(f"\nAll outputs written to: {output_dir.resolve()}")
 
