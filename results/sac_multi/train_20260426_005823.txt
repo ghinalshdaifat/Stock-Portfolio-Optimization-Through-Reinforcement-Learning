@@ -1,0 +1,286 @@
+2026-04-26 00:58:23 | INFO | Logging to /scratch/hy1331/Stock-Portfolio-Optimization-RL/results/sac_multi/train_20260426_005823.txt
+2026-04-26 00:58:23 | INFO | ============================================================
+2026-04-26 00:58:23 | INFO | SAC Multi-Asset Training Run
+2026-04-26 00:58:23 | INFO |   Rewards   : ['pnl', 'sharpe', 'drawdown']
+2026-04-26 00:58:23 | INFO | ============================================================
+2026-04-26 00:58:23 | INFO | Running env check ...
+2026-04-26 00:58:23 | INFO | Loading train data for 29 tickers...
+2026-04-26 00:58:23 | INFO |   Loaded AAPL_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MSFT_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded GOOG_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded NVDA_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded META_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded CSCO_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded AMZN_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded TSLA_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded HD_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MCD_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded SBUX_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded JNJ_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded UNH_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded LLY_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded PFE_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MRK_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded V_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MA_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded JPM_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded BAC_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MS_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded PG_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded KO_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded WMT_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded PEP_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded XOM_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded CVX_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded BA_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded CAT_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO | Loaded 20 feature columns from data/saved/full/feature_cols.txt
+2026-04-26 00:58:23 | INFO | PortfolioTradingEnv ready — assets=29 | steps=2467 | features=20 | obs_dim=11600 | reward_fn='pnl'
+2026-04-26 00:58:23 | INFO | Env check passed. (0.5s)
+
+2026-04-26 00:58:23 | INFO | [SAC_multi | multi_pnl] Training on 29 assets for 500,000 steps ...
+2026-04-26 00:58:23 | INFO | [SAC_multi | multi_pnl] Creating environment...
+2026-04-26 00:58:23 | INFO | Loading train data for 29 tickers...
+2026-04-26 00:58:23 | INFO |   Loaded AAPL_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MSFT_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded GOOG_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded NVDA_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded META_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded CSCO_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded AMZN_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded TSLA_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded HD_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MCD_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded SBUX_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded JNJ_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded UNH_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded LLY_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded PFE_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MRK_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded V_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded MA_train.csv — 2467 rows
+2026-04-26 00:58:23 | INFO |   Loaded JPM_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded BAC_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded MS_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded PG_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded KO_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded WMT_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded PEP_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded XOM_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded CVX_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded BA_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO |   Loaded CAT_train.csv — 2467 rows
+2026-04-26 00:58:24 | INFO | Loaded 20 feature columns from data/saved/full/feature_cols.txt
+2026-04-26 00:58:24 | INFO | PortfolioTradingEnv ready — assets=29 | steps=2467 | features=20 | obs_dim=11600 | reward_fn='pnl'
+2026-04-26 00:58:24 | INFO | [SAC_multi | multi_pnl] Allocating SAC model...
+2026-04-26 00:58:24 | INFO | Creating SAC model...
+2026-04-26 00:58:27 | INFO |   Actor: 3,050,554 params | Critic: 6,086,658 params
+2026-04-26 01:36:46 | INFO | [SAC_multi | multi_pnl] Done in 2299.1s — 217 steps/sec
+2026-04-26 01:36:48 | INFO |   Model saved → /scratch/hy1331/Stock-Portfolio-Optimization-RL/results/sac_multi/models/sac_multi_pnl.zip
+2026-04-26 01:36:48 | INFO | [SAC_multi | pnl] Evaluating on test data ...
+2026-04-26 01:36:48 | INFO | Loading test data for 29 tickers...
+2026-04-26 01:36:48 | INFO |   Loaded AAPL_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded MSFT_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded GOOG_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded NVDA_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded META_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded CSCO_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded AMZN_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded TSLA_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded HD_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded MCD_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded SBUX_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded JNJ_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded UNH_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded LLY_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded PFE_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded MRK_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded V_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded MA_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded JPM_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded BAC_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded MS_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded PG_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded KO_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded WMT_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded PEP_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded XOM_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded CVX_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded BA_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO |   Loaded CAT_test.csv — 249 rows
+2026-04-26 01:36:48 | INFO | Loaded 20 feature columns from data/saved/full/feature_cols.txt
+2026-04-26 01:36:48 | INFO | PortfolioTradingEnv ready — assets=29 | steps=249 | features=20 | obs_dim=11600 | reward_fn='pnl'
+2026-04-26 01:36:48 | INFO |   Action distribution [eval | pnl]: Buy 3664 (55.2%) | Hold 0 (0.0%) | Sell 2977 (44.8%)
+2026-04-26 01:36:48 | INFO | [SAC_multi | pnl] Evaluation done. (0.4s)
+2026-04-26 01:36:48 | INFO |   total_return : +11.90%
+  bah_return   : +18.64%
+  beat_bah     : False
+  sharpe_ratio : 0.7304
+  max_drawdown : 0.1945
+  n_trades     : 16
+
+2026-04-26 01:36:48 | INFO | [SAC_multi | multi_sharpe] Training on 29 assets for 500,000 steps ...
+2026-04-26 01:36:48 | INFO | [SAC_multi | multi_sharpe] Creating environment...
+2026-04-26 01:36:48 | INFO | Loading train data for 29 tickers...
+2026-04-26 01:36:48 | INFO |   Loaded AAPL_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded MSFT_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded GOOG_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded NVDA_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded META_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded CSCO_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded AMZN_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded TSLA_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded HD_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded MCD_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded SBUX_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded JNJ_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded UNH_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded LLY_train.csv — 2467 rows
+2026-04-26 01:36:48 | INFO |   Loaded PFE_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded MRK_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded V_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded MA_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded JPM_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded BAC_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded MS_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded PG_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded KO_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded WMT_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded PEP_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded XOM_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded CVX_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded BA_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO |   Loaded CAT_train.csv — 2467 rows
+2026-04-26 01:36:49 | INFO | Loaded 20 feature columns from data/saved/full/feature_cols.txt
+2026-04-26 01:36:49 | INFO | PortfolioTradingEnv ready — assets=29 | steps=2467 | features=20 | obs_dim=11600 | reward_fn='sharpe'
+2026-04-26 01:36:49 | INFO | [SAC_multi | multi_sharpe] Allocating SAC model...
+2026-04-26 01:36:49 | INFO | Creating SAC model...
+2026-04-26 01:36:49 | INFO |   Actor: 3,050,554 params | Critic: 6,086,658 params
+2026-04-26 02:12:58 | INFO | [SAC_multi | multi_sharpe] Done in 2168.9s — 231 steps/sec
+2026-04-26 02:12:59 | INFO |   Model saved → /scratch/hy1331/Stock-Portfolio-Optimization-RL/results/sac_multi/models/sac_multi_sharpe.zip
+2026-04-26 02:12:59 | INFO | [SAC_multi | sharpe] Evaluating on test data ...
+2026-04-26 02:12:59 | INFO | Loading test data for 29 tickers...
+2026-04-26 02:12:59 | INFO |   Loaded AAPL_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded MSFT_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded GOOG_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded NVDA_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded META_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded CSCO_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded AMZN_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded TSLA_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded HD_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded MCD_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded SBUX_test.csv — 249 rows
+2026-04-26 02:12:59 | INFO |   Loaded JNJ_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded UNH_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded LLY_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded PFE_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded MRK_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded V_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded MA_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded JPM_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded BAC_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded MS_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded PG_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded KO_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded WMT_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded PEP_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded XOM_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded CVX_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded BA_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO |   Loaded CAT_test.csv — 249 rows
+2026-04-26 02:13:00 | INFO | Loaded 20 feature columns from data/saved/full/feature_cols.txt
+2026-04-26 02:13:00 | INFO | PortfolioTradingEnv ready — assets=29 | steps=249 | features=20 | obs_dim=11600 | reward_fn='sharpe'
+2026-04-26 02:13:00 | INFO |   Action distribution [eval | sharpe]: Buy 3634 (54.7%) | Hold 30 (0.5%) | Sell 2977 (44.8%)
+2026-04-26 02:13:00 | INFO | [SAC_multi | sharpe] Evaluation done. (0.4s)
+2026-04-26 02:13:00 | INFO |   total_return : +13.12%
+  bah_return   : +18.64%
+  beat_bah     : False
+  sharpe_ratio : 0.9101
+  max_drawdown : 0.1645
+  n_trades     : 128
+
+2026-04-26 02:13:00 | INFO | [SAC_multi | multi_drawdown] Training on 29 assets for 500,000 steps ...
+2026-04-26 02:13:00 | INFO | [SAC_multi | multi_drawdown] Creating environment...
+2026-04-26 02:13:00 | INFO | Loading train data for 29 tickers...
+2026-04-26 02:13:00 | INFO |   Loaded AAPL_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded MSFT_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded GOOG_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded NVDA_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded META_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded CSCO_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded AMZN_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded TSLA_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded HD_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded MCD_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded SBUX_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded JNJ_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded UNH_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded LLY_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded PFE_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded MRK_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded V_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded MA_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded JPM_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded BAC_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded MS_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded PG_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded KO_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded WMT_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded PEP_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded XOM_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded CVX_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded BA_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO |   Loaded CAT_train.csv — 2467 rows
+2026-04-26 02:13:00 | INFO | Loaded 20 feature columns from data/saved/full/feature_cols.txt
+2026-04-26 02:13:00 | INFO | PortfolioTradingEnv ready — assets=29 | steps=2467 | features=20 | obs_dim=11600 | reward_fn='drawdown'
+2026-04-26 02:13:00 | INFO | [SAC_multi | multi_drawdown] Allocating SAC model...
+2026-04-26 02:13:00 | INFO | Creating SAC model...
+2026-04-26 02:13:00 | INFO |   Actor: 3,050,554 params | Critic: 6,086,658 params
+2026-04-26 02:47:01 | INFO | [SAC_multi | multi_drawdown] Done in 2040.4s — 245 steps/sec
+2026-04-26 02:47:03 | INFO |   Model saved → /scratch/hy1331/Stock-Portfolio-Optimization-RL/results/sac_multi/models/sac_multi_drawdown.zip
+2026-04-26 02:47:03 | INFO | [SAC_multi | drawdown] Evaluating on test data ...
+2026-04-26 02:47:03 | INFO | Loading test data for 29 tickers...
+2026-04-26 02:47:03 | INFO |   Loaded AAPL_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded MSFT_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded GOOG_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded NVDA_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded META_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded CSCO_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded AMZN_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded TSLA_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded HD_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded MCD_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded SBUX_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded JNJ_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded UNH_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded LLY_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded PFE_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded MRK_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded V_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded MA_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded JPM_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded BAC_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded MS_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded PG_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded KO_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded WMT_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded PEP_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded XOM_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded CVX_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded BA_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO |   Loaded CAT_test.csv — 249 rows
+2026-04-26 02:47:03 | INFO | Loaded 20 feature columns from data/saved/full/feature_cols.txt
+2026-04-26 02:47:03 | INFO | PortfolioTradingEnv ready — assets=29 | steps=249 | features=20 | obs_dim=11600 | reward_fn='drawdown'
+2026-04-26 02:47:03 | INFO |   Action distribution [eval | drawdown]: Buy 3605 (54.3%) | Hold 34 (0.5%) | Sell 3002 (45.2%)
+2026-04-26 02:47:03 | INFO |   Drawdown reward analysis [eval | drawdown]: mean_step_return=+0.000512 | mean_penalty_term=0.003626 | ratio=0.14x
+2026-04-26 02:47:03 | INFO | [SAC_multi | drawdown] Evaluation done. (0.4s)
+2026-04-26 02:47:03 | INFO |   total_return : +11.15%
+  bah_return   : +18.64%
+  beat_bah     : False
+  sharpe_ratio : 0.8100
+  max_drawdown : 0.1579
+  n_trades     : 4721
+
+2026-04-26 02:47:03 | INFO | Metrics saved → /scratch/hy1331/Stock-Portfolio-Optimization-RL/results/sac_multi/metrics.csv
+2026-04-26 02:47:03 | INFO | Total run time: 6520.4s (108.7 min)
