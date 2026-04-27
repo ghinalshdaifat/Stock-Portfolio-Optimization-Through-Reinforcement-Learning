@@ -1,6 +1,21 @@
 # Stock Portfolio Optimization with Reinforcement Learning
 
-This project trains Reinforcement Learning agents (PPO and SAC) to dynamically allocate a portfolio across a diversified basket of 29 S&P 500 stocks. Agents are trained on a decade of market data (2015–2024) and evaluated out-of-sample on 2025.
+This project trains Reinforcement Learning agents (PPO and SAC) to dynamically allocate a portfolio across 29 diversified S&P 500 stocks. Agents are trained on a decade of market data (2015–2024) and evaluated out-of-sample on 2025.
+
+---
+
+## Table of Contents
+
+1. [Project Structure](#project-structure)
+2. [Prerequisites](#prerequisites)
+3. [Setup](#setup)
+4. [Configuration — What to Change Before Running](#configuration--what-to-change-before-running)
+5. [Running the Pipeline](#running-the-pipeline)
+6. [Monitoring and Evaluating Results](#monitoring-and-evaluating-results)
+7. [Training Details](#training-details)
+8. [Environment — MDP Formulation](#environment--mdp-formulation)
+9. [Data Pipeline](#data-pipeline)
+10. [Extending the Project](#extending-the-project)
 
 ---
 
@@ -8,415 +23,428 @@ This project trains Reinforcement Learning agents (PPO and SAC) to dynamically a
 
 ```
 .
-├── config.py                     # Global constants: tickers, dates, hyperparams
-├── main.py                       # Full pipeline orchestration script
-├── run_full_pipeline.sh          # SLURM job script (data + PPO + SAC)
-├── requirements.txt
+├── config.py                        # Global constants: tickers, dates, API keys, hyperparams
+├── main.py                          # Data pipeline orchestration (downloads + engineers features)
+├── conftest.py                      # Pytest sys.path fix — required for test discovery
+├── run_full_pipeline.sh             # SLURM job: data pipeline → PPO → SAC → drawdown sweep
+├── setup_env.sh                     # SLURM job: create conda environment
+├── requirements.txt                 # Pip dependencies
+├── environment.yml                  # Conda environment spec
 │
 ├── data/
-│   ├── market_data.py            # OHLCV + SimFin fundamentals via yfinance
-│   ├── macro_data.py             # VIX, T-Bill, 10Y Treasury from FRED
-│   ├── feature_engineering.py   # RSI, MACD, Bollinger Bands, SMAs/EMAs, beta
-│   ├── pipeline.py               # End-to-end pipeline: download → engineer → normalize → split
+│   ├── market_data.py               # OHLCV + analyst sentiment via yfinance
+│   ├── macro_data.py                # VIX, 3-month T-Bill, 10Y Treasury from FRED
+│   ├── feature_engineering.py       # RSI, MACD, Bollinger Bands, SMA/EMA, rolling beta
+│   ├── simfin_data.py               # Quarterly fundamentals (P/E, P/B, D/E) via SimFin
+│   ├── pipeline.py                  # End-to-end: download → engineer → merge → split → normalize
 │   └── saved/
-│       ├── full/                 # Normalized CSVs without quarterly fundamentals (~2716 days)
-│       └── fund/                 # Normalized CSVs with quarterly fundamentals (~1319 days)
+│       ├── full/                    # Normalized CSVs without quarterly fundamentals (~2716 days)
+│       └── fund/                    # Normalized CSVs with quarterly fundamentals (~1319 days)
 │
 ├── env/
-│   └── trading_env.py            # Custom Gymnasium multi-asset trading environment
+│   └── trading_env.py               # Custom Gymnasium multi-asset trading environment
 │
 ├── train/
-│   ├── data_utils.py             # Shared CSV loaders used by all training scripts
-│   ├── train_ppo.py              # Single-ticker PPO across all reward functions
-│   ├── train_sac.py              # Single-ticker SAC across all reward functions
-│   ├── train_ppo_multi_asset.py  # Multi-asset PPO (all 29 tickers simultaneously)
-│   └── train_sac_multi_asset.py  # Multi-asset SAC (all 29 tickers simultaneously)
+│   ├── training_config.py           # TrainingConfig dataclass + presets (PPO/SAC hyperparams)
+│   ├── config_factory.py            # Factory: create envs, models, print configs
+│   ├── data_utils.py                # Shared CSV loaders (load_all_tickers, load_feature_cols)
+│   ├── train_ppo_multi_asset.py     # Train PPO on all 29 tickers simultaneously
+│   ├── train_sac_multi_asset.py     # Train SAC on all 29 tickers simultaneously
+│   └── sweep_drawdown_penalty.py    # Sweep drawdown penalty coefficient (0.1 → 2.0)
+│
+├── eval/
+│   ├── evaluate_logs.py             # Parse training logs → summary tables + plots
+│   └── output/                      # Generated plots and CSVs (results.csv, summary_table.csv)
+│
+├── results/
+│   ├── ppo_multi/                   # PPO training logs and metrics.csv
+│   ├── sac_multi/                   # SAC training logs and metrics.csv
+│   └── drawdown_penalty_sweep/      # Sweep results (sweep_results.csv + logs)
 │
 ├── tests/
-│   └── test_env.py
-└── logs/                         # SLURM .log / .err output files
+│   └── test_env.py                  # Pytest suite for PortfolioTradingEnv
+│
+└── logs/                            # SLURM .log / .err output files
+```
+
+---
+
+## Prerequisites
+
+- Access to an HPC cluster running SLURM
+- A **SimFin API key** (free) — provides 10 years of quarterly financial statements for all S&P 500 stocks. Register at [simfin.com](https://simfin.com).
+- A **FRED API key** (free) — provides macro indicators (VIX, T-Bill, Treasury yields). Register at [fred.stlouisfed.org](https://fred.stlouisfed.org/docs/api/api_key.html).
+
+---
+
+## Setup
+
+### 1. Clone the repository to your cluster
+
+```bash
+git clone <repo-url> /scratch/<your-netid>/Stock-Portfolio-Optimization-RL
+cd /scratch/<your-netid>/Stock-Portfolio-Optimization-RL
+```
+
+### 2. Set your API keys and file paths
+
+Before running anything, open [config.py](config.py) and update the following values:
+
+```python
+SIMFIN_API_KEY = "your-simfin-key-here"
+SIMFIN_DATA_DIR = "~/simfin_data"           # where SimFin caches bulk downloads
+FRED_API_KEY = "your-fred-key-here"
+```
+
+SimFin downloads its full dataset once and caches it to `SIMFIN_DATA_DIR` — all subsequent pipeline runs read from disk and require no API calls.
+
+### 3. Update the SLURM scripts
+
+See [Configuration — What to Change Before Running](#configuration--what-to-change-before-running) below.
+
+### 4. Create the conda environment
+
+```bash
+sbatch setup_env.sh
+```
+
+This creates a conda environment named `rl_env` with Python 3.10 and installs all dependencies from `requirements.txt`. Takes about 5–10 minutes.
+
+To verify the environment was created:
+
+```bash
+conda activate rl_env
+python -c "import stable_baselines3, gymnasium, yfinance; print('OK')"
+```
+
+---
+
+## Configuration — What to Change Before Running
+
+You need to update two files before the project will run on your cluster.
+
+### `run_full_pipeline.sh`
+
+This is the main SLURM job script. Open it and change every line that contains a user-specific path or cluster setting:
+
+```bash
+#SBATCH --account=cims_ga_1003-2026sp        # → your cluster account
+#SBATCH --partition=c12m85-a100-1            # → your GPU partition name
+#SBATCH --output=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.log
+#SBATCH --error=/scratch/hy1331/Stock-Portfolio-Optimization-RL/logs/rl_portfolio_%j.err
+# ↑ Replace /scratch/hy1331/... with your scratch path
+
+#SBATCH --mail-user=hy1331@nyu.edu           # → your email (or delete this line)
+
+REPO_ROOT="/scratch/hy1331/Stock-Portfolio-Optimization-RL"
+# ↑ Replace with the absolute path to your cloned repo
+
+PYTHON="/home/hy1331/.conda/envs/rl_env/bin/python -u"
+# ↑ Replace with the path to the python binary inside your rl_env conda environment.
+#   Find it by running: conda activate rl_env && which python
+```
+
+Current SLURM resource settings (change if your cluster has different limits):
+
+| Setting | Current value | What it controls |
+|---|---|---|
+| `--partition` | `c12m85-a100-1` | Must be a GPU partition with CUDA support |
+| `--gres` | `gpu:1` | Number of GPUs requested |
+| `--cpus-per-task` | `8` | CPU cores (controls data loading parallelism) |
+| `--mem` | `48G` | RAM — SAC's replay buffer is large; do not go below 32G |
+| `--time` | `12:00:00` | Wall time; full pipeline takes ~4–8 hours depending on GPU |
+
+### `setup_env.sh`
+
+```bash
+#SBATCH --account=cims_ga_1003-2026sp        # → your cluster account
+#SBATCH --partition=n2c48m24                  # → any CPU partition (no GPU needed for setup)
+```
+
+### `config.py`
+
+| Variable | Default | Change if... |
+|---|---|---|
+| `SIMFIN_API_KEY` | (existing key) | You want to use your own SimFin account |
+| `FRED_API_KEY` | (existing key) | You want to use your own FRED account |
+| `SIMFIN_DATA_DIR` | `~/simfin_data` | You want SimFin to cache data somewhere else |
+| `TICKERS` | 29 S&P 500 stocks | You want to train on a different stock universe |
+| `START_DATE` / `END_DATE` | 2015–2025 | You want a different training window |
+| `TEST_START_DATE` | `2025-01-01` | You want a different out-of-sample period |
+| `INITIAL_CAPITAL` | `100_000.0` | You want a different starting portfolio size |
+| `TRANSACTION_COST` | `0.002` (0.2%) | You want to model different trading fees |
+
+---
+
+## Running the Pipeline
+
+### Full pipeline (recommended)
+
+```bash
+sbatch run_full_pipeline.sh
+```
+
+This runs four steps sequentially inside a single SLURM job:
+
+| Step | Script | What it does |
+|---|---|---|
+| 1 | `main.py` | Downloads market, macro, and fundamental data; engineers features; saves normalized CSVs to `data/saved/` |
+| 2 | `train/train_ppo_multi_asset.py` | Trains PPO on all 29 tickers for 500k steps across all reward functions |
+| 3 | `train/train_sac_multi_asset.py` | Trains SAC on all 29 tickers for 500k steps across all reward functions |
+| 4 | `train/sweep_drawdown_penalty.py` | Sweeps drawdown penalty coefficient (PPO + SAC, 200k steps each) |
+
+Results are written to `results/ppo_multi/`, `results/sac_multi/`, and `results/drawdown_penalty_sweep/`.
+
+### Running individual steps
+
+If you only need to re-run one part (e.g., the data pipeline already ran and you just want to retrain):
+
+```bash
+# Data pipeline only
+conda activate rl_env && python main.py
+
+# PPO training only
+python train/train_ppo_multi_asset.py
+
+# SAC training only
+python train/train_sac_multi_asset.py
+
+# Drawdown sweep only
+python train/sweep_drawdown_penalty.py --agent both --timesteps 200000
+```
+
+### Customizing training via CLI
+
+Both training scripts accept command-line arguments so you can experiment without editing code:
+
+```bash
+# Train for more steps with a different reward function
+python train/train_ppo_multi_asset.py --reward sharpe --timesteps 1000000
+
+# Train on a subset of tickers
+python train/train_sac_multi_asset.py --tickers AAPL MSFT GOOG NVDA --timesteps 100000
+
+# Adjust hyperparameters
+python train/train_ppo_multi_asset.py \
+  --learning-rate 5e-4 \
+  --batch-size 128 \
+  --initial-capital 500000 \
+  --transaction-cost 0.001
+```
+
+**All CLI flags:**
+
+| Flag | Default | Description |
+|---|---|---|
+| `--reward` | `all` | Reward function: `pnl`, `sharpe`, `drawdown`, or `all` |
+| `--timesteps` | `500000` | Total training timesteps |
+| `--initial-capital` | `100000` | Starting portfolio cash (USD) |
+| `--transaction-cost` | `0.002` | Fee per trade (fraction of trade value) |
+| `--learning-rate` | `3e-4` | Adam learning rate |
+| `--batch-size` | `64` | Minibatch size |
+| `--n-steps` | `2048` | (PPO only) Steps before policy update |
+| `--tickers` | all 29 | Space-separated ticker list |
+| `--seed` | `42` | Random seed |
+
+---
+
+## Monitoring and Evaluating Results
+
+### Monitor a running job
+
+```bash
+# Check job status
+squeue --me
+
+# Stream live log output (replace <jobid> with your SLURM job ID)
+tail -f logs/rl_portfolio_<jobid>.log
+```
+
+The log file prints a progress line for each major step, including elapsed time:
+
+```
+INFO | [PPO_multi | multi_sharpe] Training on 29 assets for 500,000 steps ...
+INFO | [PPO_multi | multi_sharpe] Done in 381.4s — 524 steps/sec
+INFO | [PPO_multi | sharpe] Evaluating on test data ...
+INFO | [PPO_multi | sharpe] Evaluation done. (2.1s)
+```
+
+### Evaluate results after training
+
+Once the pipeline finishes, run the evaluation script to parse the logs and generate summary tables and plots:
+
+```bash
+python eval/evaluate_logs.py
+```
+
+By default this reads from `logs/` and writes to `eval/output/`. You can override:
+
+```bash
+python eval/evaluate_logs.py \
+  --logs-dir logs/ \
+  --output-dir eval/output/ \
+  --sweep-csv results/drawdown_penalty_sweep/sweep_results.csv
+```
+
+**Outputs:**
+
+| File | Description |
+|---|---|
+| `results.csv` | One row per agent × reward function with all metrics |
+| `summary_table.csv` | Formatted summary: total return, Sharpe, max drawdown, beat B&H |
+| `total_return.png` | Grouped bar chart: PPO vs SAC by reward function |
+| `sharpe_ratio.png` | Grouped bar chart: Sharpe ratio |
+| `max_drawdown.png` | Grouped bar chart: max drawdown |
+| `heatmap_total_return.png` | Agent × reward function heatmap |
+| `heatmap_sharpe_ratio.png` | Agent × reward function heatmap |
+| `sweep_performance.png` | Penalty coefficient vs return/Sharpe/drawdown |
+| `sweep_action_distribution.png` | Buy/hold/sell share vs penalty coefficient |
+| `sweep_penalty_term.png` | Mean penalty term vs coefficient (sanity check) |
+
+### TensorBoard
+
+Training logs are written to `results/ppo_multi/logs/` and `results/sac_multi/logs/`:
+
+```bash
+tensorboard --logdir results/
+```
+
+### Results structure
+
+```
+results/
+├── ppo_multi/
+│   ├── metrics.csv          # Evaluation metrics per reward function
+│   ├── models/              # Saved .zip model per reward function
+│   ├── logs/                # TensorBoard event files
+│   └── train_<timestamp>.txt
+├── sac_multi/
+│   └── (same structure as ppo_multi/)
+└── drawdown_penalty_sweep/
+    ├── sweep_results.csv    # One row per agent × penalty coefficient
+    └── sweep_<timestamp>.txt
+```
+
+---
+
+## Training Details
+
+### Reward functions
+
+Three reward functions are available, all defined in `env/trading_env.py`:
+
+| Key | Description |
+|---|---|
+| `pnl` | Raw single-step portfolio return |
+| `sharpe` | Rolling Sharpe ratio over the past `SHARPE_WINDOW` steps (risk-adjusted, default) |
+| `drawdown` | PnL penalized by current drawdown from the portfolio's peak value |
+
+Pass `--reward all` (default) to train one agent per reward function in sequence.
+
+### Default hyperparameters
+
+**PPO** (`train/training_config.py` → `PPOConfig`):
+
+| Parameter | Default | Notes |
+|---|---|---|
+| `learning_rate` | `3e-4` | Adam LR |
+| `batch_size` | `64` | Minibatch size |
+| `n_steps` | `2048` | Steps before policy update |
+| `n_epochs` | `10` | Epochs per update |
+| `ent_coef` | `0.01` | Entropy bonus weight |
+| `gamma` | `0.99` | Discount factor |
+
+**SAC** (`train/training_config.py` → `SACConfig`):
+
+| Parameter | Default | Notes |
+|---|---|---|
+| `learning_rate` | `3e-4` | Adam LR |
+| `batch_size` | `64` | Reduced from default 256 due to 11,600-dim observation |
+| `buffer_size` | `100,000` | Replay buffer capacity |
+| `learning_starts` | `5,000` | Steps before first gradient update |
+| `train_freq` | `4` | Gradient updates per environment step |
+| `ent_coef` | `"auto"` | Auto-tuned entropy coefficient |
+| `optimize_memory_usage` | `True` | Halves replay buffer RAM |
+
+> **Note on SAC memory:** The observation space is 11,600-dimensional (29 assets × 20-day window × 20 features). SAC's actor and critic MLPs have ~9M parameters total. The `optimize_memory_usage=True` flag and reduced `batch_size=64` are required to prevent OOM errors. Do not increase `batch_size` above 128 without checking VRAM usage first.
+
+### Drawdown penalty sweep
+
+`train/sweep_drawdown_penalty.py` trains one agent per penalty coefficient in `[0.1, 0.5, 1.0, 2.0]` and evaluates each on the test set. The goal is finding the lowest coefficient where the agent avoids excessive drawdown without defaulting to a "hold everything" policy.
+
+```bash
+# Default sweep (PPO + SAC, 4 penalty values, 200k steps each)
+python train/sweep_drawdown_penalty.py --agent both --timesteps 200000
+
+# Custom penalty values
+python train/sweep_drawdown_penalty.py --penalties 0.05 0.1 0.3 0.5 1.0
+```
+
+---
+
+## Environment — MDP Formulation
+
+The custom Gymnasium environment is defined in `env/trading_env.py`.
+
+| Component | Description |
+|---|---|
+| **State** $s_t$ | Flattened rolling window of shape `(WINDOW_SIZE × n_assets × n_features,)` — for 29 assets × 20-day window × 20 features = **11,600 dimensions** |
+| **Action** $a_t$ | `Box(-1, 1, shape=(n_assets,))` — per-asset buy/sell fraction |
+| **Reward** $r_t$ | Configurable: `pnl`, `sharpe`, or `drawdown` |
+| **Episode** | One full pass through the training or test date range |
+
+**Trading mechanics:**
+
+- `a[i] > 0` → BUY: spend fraction `a[i]` of available cash on asset `i`
+- `a[i] < 0` → SELL: liquidate fraction `|a[i]|` of held shares of asset `i`
+- `a[i] ≈ 0` → HOLD (below action threshold of 0.01)
+- Sells execute before buys (freeing cash first)
+- If total buy fractions exceed 1, they are normalized so total spend ≤ available cash
+- Every trade incurs `TRANSACTION_COST × trade_value`
+
+**Key parameters** (set in `config.py`, overridable via CLI):
+
+```python
+WINDOW_SIZE      = 20          # rolling observation window (≈ 1 month of trading days)
+TRANSACTION_COST = 0.002       # 0.2% per trade
+INITIAL_CAPITAL  = 100_000.0   # USD
+DRAWDOWN_PENALTY = 0.1         # weight on drawdown penalty term
 ```
 
 ---
 
 ## Data Pipeline
 
-Four pipeline variants are built in `main.py`:
+`main.py` runs the full data pipeline, which calls `data/pipeline.py`. Four dataset variants are built:
 
-| Variant | Fundamentals | Approx. trading days | Feature count |
+| Variant | Quarterly fundamentals | Approx. trading days | Feature count |
 |---|---|---|---|
 | A — normalized | No | ~2716 | 20 |
 | B — normalized | Yes | ~1319 | 24 |
 | A — raw | No | ~2716 | 20 |
 | B — raw | Yes | ~1319 | 24 |
 
-**Pipeline stages** (`data/pipeline.py`):
+The shorter date range in variant B is because SimFin fundamentals only go back to ~2018 for all tickers.
 
-1. **Market data** — OHLCV + rolling beta via `yfinance`; quarterly P/E, P/B, revenue growth, D/E via SimFin
-2. **Feature engineering** — RSI, MACD, Bollinger Bands, SMA/EMA, rolling volatility, rolling beta
-3. **Macro data** — VIX (`VIXCLS`), 3-month T-Bill (`DTB3`), 10Y Treasury (`DGS10`) from FRED
-4. **Merge & split** — aligned to equity trading calendar; date-based split at `2025-01-01` (train = 2015–2024, test = 2025)
-5. **Normalization** — `MinMaxScaler` fit on training data only to prevent look-ahead bias
+**Pipeline stages:**
 
-Each stage emits a timed log line, e.g.:
-```
-INFO | [1/3] Downloading market data (OHLCV + time-varying fundamentals) ...
-INFO | [1/3] Market data done. (42.3s)
-INFO | [2/3] Engineering technical indicators ...
-INFO | [2/3] Feature engineering done. (8.1s)
-INFO | [3/3] Downloading macro data from FRED ...
-INFO | [3/3] Macro data done. (3.7s)
-INFO | Pipeline complete. 29 tickers processed.
-INFO | Total pipeline time: 54.2s
-```
+1. **Market data** (`data/market_data.py`) — OHLCV + analyst sentiment via `yfinance`
+2. **Fundamentals** (`data/simfin_data.py`) — quarterly P/E, P/B, revenue growth, D/E via SimFin
+3. **Feature engineering** (`data/feature_engineering.py`) — RSI-14, MACD (12/26/9), Bollinger Bands, SMA-20/50, EMA-20, rolling volatility, rolling beta
+4. **Macro data** (`data/macro_data.py`) — VIX (`VIXCLS`), 3-month T-Bill (`DTB3`), 10Y Treasury (`DGS10`) from FRED
+5. **Merge & split** — aligned to equity trading calendar; fixed date split at `TEST_START_DATE` (train = 2015–2024, test = 2025)
+6. **Normalization** — `MinMaxScaler` fit on training data only; applied to both splits to prevent look-ahead bias
 
----
-
-## Environment — `PortfolioTradingEnv`
-
-**MDP formulation:**
-
-| Component | Description |
-|---|---|
-| **State** $s_t$ | Flattened rolling window: shape `(WINDOW_SIZE × n_assets × n_features,)` |
-| **Action** $a_t$ | `Box(-1, 1, shape=(n_assets,))` — per-asset buy/sell fraction |
-| **Reward** $r_t$ | Configurable: `"pnl"`, `"sharpe"`, or `"drawdown"` |
-| **Episode** | One full pass through the aligned DataFrames |
-
-**Trading mechanics:**
-- `a[i] > 0` → BUY: spend fraction `a[i]` of available cash on asset `i`
-- `a[i] < 0` → SELL: liquidate fraction `|a[i]|` of held shares of asset `i`
-- `a[i] = 0` → HOLD
-- Sells execute first (freeing cash), then buys
-- Every trade incurs `TRANSACTION_COST × trade_value` (default: 0.1%)
-- If total buy fractions exceed 1, they are normalized so total spend ≤ cash
-
-**Key config** (`config.py`):
-
-```python
-TICKERS          = [29 S&P 500 stocks across 6 sectors]
-START_DATE       = "2015-01-01"
-END_DATE         = "2025-12-31"
-TEST_START_DATE  = "2025-01-01"
-WINDOW_SIZE      = 20          # rolling observation window (trading days; 11,600-dim for 29 assets)
-TRANSACTION_COST = 0.002       # 0.2% per trade (bid-ask + commission)
-INITIAL_CAPITAL  = 100_000.0   # USD
-```
-
----
-
-## Training Scripts
-
-All training scripts are in `train/` and share `data_utils.py` for CSV loading.
-
-### Multi-asset (recommended)
-
-Train a single agent on all 29 tickers simultaneously:
-
-```bash
-# PPO
-python train/train_ppo_multi_asset.py --reward all --timesteps 200000
-
-# SAC
-python train/train_sac_multi_asset.py --reward all --timesteps 200000
-
-# Single reward only
-python train/train_ppo_multi_asset.py --reward sharpe --timesteps 200000
-```
-
-### Single-ticker
-
-Train a separate agent per ticker:
-
-```bash
-python train/train_ppo.py --reward all --timesteps 100000
-python train/train_sac.py --reward all --timesteps 100000
-```
-
-### Reward functions
-
-| Key | Description |
-|---|---|
-| `pnl` | Raw single-step portfolio return |
-| `sharpe` | Rolling Sharpe ratio (risk-adjusted, default) |
-| `drawdown` | P&L penalized by current drawdown from peak |
-
-### Time logging
-
-Every training script logs elapsed time for each major step:
-
-```
-INFO | [PPO_multi | multi_sharpe] Training on 29 assets for 200,000 steps ...
-INFO | [PPO_multi | multi_sharpe] Done in 381.4s — 524 steps/sec
-INFO | [PPO_multi | sharpe] Evaluating on test data ...
-INFO | [PPO_multi | sharpe] Evaluation done. (2.1s)
-INFO | Total run time: 1163.2s (19.4 min)
-```
-
-Results are saved to `results/ppo_multi/` or `results/sac_multi/`:
-- `models/` — saved `.zip` model per reward function
-- `logs/` — TensorBoard event files
-- `metrics.csv` — evaluation metrics (return, Sharpe, drawdown, beat-B&H flag)
-
----
-
-## Running on the HPC Cluster
-
-### Full pipeline (data + PPO + SAC)
-
-```bash
-sbatch run_full_pipeline.sh
-```
-
-The job runs three sequential steps:
-1. `main.py` — downloads all data and saves CSVs to `data/saved/`
-2. `train/train_ppo_multi_asset.py` — trains PPO on all reward functions
-3. `train/train_sac_multi_asset.py` — trains SAC on all reward functions
-
-**SLURM settings** (in `run_full_pipeline.sh`):
-
-| Setting | Value |
-|---|---|
-| CPUs | 8 |
-| Memory | 32 GB |
-| Time limit | 4 hours |
-| Account | `torch_pr_932_general` |
-
-### Monitor progress
-
-```bash
-# Live log output
-tail -f logs/rl_portfolio_<jobid>.log
-
-# Job status
-squeue --me
-```
-
-### SAC training — debugging hanging issues
-
-**Issue:** SAC training (`train/train_sac_multi_asset.py`) would hang indefinitely at `model.learn()` with large observation spaces (11,600 dimensions for 29 assets × 20-step window × 20 features). Root causes were:
-
-1. **Massive MLP networks** — 11,600 input dimensions → ~9M parameters in actor/critic networks
-2. **Batch size too large** — batch_size=256 with buffer_size=2,048 led to memory contention during gradient computation
-3. **Slow buffer filling** — learning_starts=1,000 meant 1,000 environment steps before first gradient update
-4. **Missing timeout handling** — episodes could run indefinitely if agent exploited environment
-
-**Solution** (`train/train_sac_multi_asset.py`, lines 85–107):
-
-| Hyperparameter | Original | Fixed | Rationale |
-|---|---|---|---|
-| `batch_size` | 256 | 64 | Smaller batches fit in VRAM; 4× gradient updates per step compensate |
-| `learning_starts` | 1,000 | 500 | Faster initial learning with reduced buffer |
-| `train_freq` | 1 (implicit) | 4 | Do 4 gradient updates per environment step |
-| `replay_buffer_kwargs["handle_timeout_termination"]` | `False` | `True` | Properly close episodes and reset hidden states |
-| `verbose` | 0 | 1 | Show SB3 warnings and diagnostics |
-
-**Diagnostic script** (`debug_sac.py`):
-
-To verify your setup, run:
-```bash
-sbatch debug_sac.sh
-```
-
-Output will show:
-- Data loading time
-- Environment stepping speed
-- SAC model parameter count
-- Training speed (1000 steps)
-
-Example output:
-```
-Data loaded in 0.60s
-Environment created in 0.04s
-Average step time: 0.6ms
-Estimated 100k steps: 1.0 min
-SAC model created in 8.14s
-  Actor network size: 3,050,554 params
-  Critic network size: 6,086,658 params
-Training completed in 16.9s (59 steps/sec)
-```
-
-If the diagnostic completes, full training should work:
-```bash
-sbatch run_sac.sh                 # 100k steps × 3 reward functions ≈ 1.5 hours
-sbatch run_full_pipeline.sh       # Full pipeline ≈ 3 hours
-```
-
----
-
-## Training Configuration & Shell Scripts
-
-### Configuration Parameters
-
-All training scripts now use a unified `TrainingConfig` object. Key parameters:
-
-**Environment Parameters:**
-
-| Parameter | Default | Description |
-|---|---|---|
-| `initial_capital` | 100,000 | Starting portfolio cash (USD) |
-| `transaction_cost` | 0.002 | Fee per trade as % of trade value (0.2% ≈ bid-ask + commission) |
-| `window_size` | 20 | Past N trading days visible per asset (20 ≈ 1 month) |
-| `reward_fn` | "sharpe" | Reward: "pnl", "sharpe", or "drawdown" |
-
-**PPO Parameters:**
-
-| Parameter | Default | Description |
-|---|---|---|
-| `learning_rate` | 3e-4 | Adam learning rate |
-| `batch_size` | 64 | Minibatch size for gradient updates |
-| `n_steps` | 2048 | Steps before policy update |
-| `n_epochs` | 10 | Epochs per update |
-| `ent_coef` | 0.01 | Entropy weight (higher = more exploration) |
-
-**SAC Parameters:**
-
-| Parameter | Default | Description |
-|---|---|---|
-| `learning_rate` | 3e-4 | Adam learning rate |
-| `batch_size` | 64 | Minibatch size (reduced for 11.6k-dim obs) |
-| `buffer_size` | 2,048 | Replay buffer capacity |
-| `learning_starts` | 500 | Steps before first gradient update |
-| `train_freq` | 4 | Gradient updates per environment step |
-| `ent_coef` | "auto" | Entropy weight (self-tuning) |
-
----
-
-### Available Shell Scripts
-
-| Script | Purpose | Time |
-|---|---|---|
-| `run_sac.sh` | Train SAC (all 3 reward functions, 200k steps) | ~1-2 min/reward on GPU |
-| `run_ppo.sh` | Train PPO (all 3 reward functions, 200k steps) | ~1-2 min/reward on GPU |
-| `run_sac_quick.sh` | Quick SAC test (10k steps, single reward) | ~1-2 min on GPU |
-| `run_ppo_quick.sh` | Quick PPO test (10k steps, single reward) | ~1-2 min on GPU |
-| `run_sac_custom.sh` | SAC template with custom hyperparams | ~2 min per reward |
-| `run_ppo_custom.sh` | PPO template with custom hyperparams | ~2 min per reward |
-| `run_full_pipeline.sh` | Full pipeline: data + PPO + SAC training | ~4 hours total |
-
-**All scripts use GPU** (`--gpus=1`, `--partition=gpu_short`).
-
----
-
-### Submitting Jobs
-
-**Default training:**
-```bash
-sbatch run_sac.sh          # SAC training
-sbatch run_ppo.sh          # PPO training
-sbatch run_full_pipeline.sh # Data + both algorithms
-```
-
-**Quick test (verify environment works):**
-```bash
-sbatch run_sac_quick.sh
-sbatch run_ppo_quick.sh
-```
-
-**Monitor progress:**
-```bash
-squeue --me                                    # Check job status
-tail -f logs/sac_multi_<jobid>.log            # Live output
-```
-
----
-
-### Command-Line Customization
-
-Both training scripts support CLI arguments to override defaults without editing code.
-
-**SAC examples:**
-
-```bash
-# Default: 100k capital, 0.2% fees, all 29 tickers, all rewards
-python train/train_sac_multi_asset.py
-
-# Custom capital and learning rate
-python train/train_sac_multi_asset.py \
-  --initial-capital 500000 \
-  --learning-rate 5e-4 \
-  --batch-size 128
-
-# Single reward only
-python train/train_sac_multi_asset.py \
-  --reward sharpe \
-  --timesteps 100000
-
-# Specific tickers
-python train/train_sac_multi_asset.py \
-  --tickers AAPL MSFT GOOG NVDA \
-  --timesteps 50000
-```
-
-**PPO examples:**
-
-```bash
-# Default: 4 parallel envs, all rewards, 200k steps
-python train/train_ppo_multi_asset.py
-
-# Custom: 1M capital, lower fees, larger batch
-python train/train_ppo_multi_asset.py \
-  --initial-capital 1000000 \
-  --transaction-cost 0.001 \
-  --batch-size 256 \
-  --n-steps 4096
-```
-
-**Key flags:**
-
-| Flag | Default | Example |
-|---|---|---|
-| `--initial-capital` | 100,000 | `--initial-capital 500000` |
-| `--transaction-cost` | 0.002 | `--transaction-cost 0.001` |
-| `--learning-rate` | 3e-4 | `--learning-rate 5e-4` |
-| `--batch-size` | 64 | `--batch-size 128` |
-| `--timesteps` | 200,000 | `--timesteps 500000` |
-| `--reward` | all | `--reward sharpe` |
-| `--tickers` | all 29 | `--tickers AAPL MSFT GOOG` |
-| `--seed` | 42 | `--seed 123` |
-
----
-
-## Setup
-
-### Prerequisites
-
-- Conda environment `rl_env` at `/scratch/hy1331/.conda/envs/rl_env/`
-- SimFin API key (free at https://simfin.com) — set in `config.py`
-- FRED API key (free at https://fred.stlouisfed.org) — set in environment or `config.py`
-
-### Install dependencies
-
-```bash
-conda activate rl_env
-pip install -r requirements.txt
-```
-
-### Dependencies
-
-| Package | Purpose |
-|---|---|
-| `yfinance` | OHLCV market data |
-| `simfin` | 10-year quarterly fundamentals |
-| `fredapi` | Macro indicators (VIX, yields) |
-| `ta` | Technical indicators |
-| `gymnasium` | RL environment interface |
-| `stable-baselines3` | PPO and SAC implementations |
-| `tensorboard` | Training curve visualization |
-| `scikit-learn` | Feature normalization |
+Saved outputs go to `data/saved/full/` (no fundamentals) and `data/saved/fund/` (with fundamentals). The training scripts use `data/saved/full/` by default.
 
 ---
 
 ## Extending the Project
 
-### Custom neural architectures
-The default `MlpPolicy` has no temporal memory. Replace it with an LSTM or Temporal Convolutional Network (TCN) via a SB3 custom feature extractor to exploit the sequential structure of `WINDOW_SIZE=20` observations.
+**Custom neural architectures:** The default `MlpPolicy` has no temporal memory. Replace it with an LSTM or Temporal Convolutional Network via a SB3 custom feature extractor to exploit the sequential structure of the 20-day observation window.
 
-### Hyperparameter tuning
-Integrate **Optuna** to sweep learning rate, batch size, entropy coefficient, etc. Financial environments are noisy — a higher `ent_coef` early in training helps prevent the agent collapsing into "always buy" or "always sell".
+**Hyperparameter tuning:** Integrate Optuna to sweep learning rate, batch size, and entropy coefficient. Financial environments are noisy — a higher `ent_coef` early in training prevents the agent collapsing into "always buy" or "always sell".
 
-### Advanced reward shaping
-Try **Sortino ratio** (penalizes only downside volatility) or **Differential Sharpe** (smooth, online approximation) in `env/trading_env.py`.
+**Advanced reward shaping:** Try Sortino ratio (penalizes only downside volatility) or Differential Sharpe (smooth online approximation) in `env/trading_env.py`.
 
-### Walk-forward validation
-The static 2015–2024 / 2025 split can be extended to rolling walk-forward windows (e.g., train 2015–2018 → test 2019, train 2016–2019 → test 2020) to verify the agent generalizes across different macro regimes.
+**Walk-forward validation:** The static 2015–2024 / 2025 split can be extended to rolling windows (e.g., train 2015–2018 → test 2019, retrain 2016–2019 → test 2020) to verify generalization across different macro regimes.
