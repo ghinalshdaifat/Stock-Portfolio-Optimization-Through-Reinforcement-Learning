@@ -119,7 +119,7 @@ python -c "import stable_baselines3, gymnasium, yfinance; print('OK')"
 
 ---
 
-## Configuration — What to Change Before Running
+## Configuration: What to Change Before Running
 
 You need to update two files before the project will run on your cluster.
 
