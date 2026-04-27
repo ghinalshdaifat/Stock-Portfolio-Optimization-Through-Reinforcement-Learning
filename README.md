@@ -72,8 +72,8 @@ This project trains Reinforcement Learning agents (PPO and SAC) to dynamically a
 ## Prerequisites
 
 - Access to an HPC cluster running SLURM
-- A **SimFin API key** (free) — provides 10 years of quarterly financial statements for all S&P 500 stocks. Register at [simfin.com](https://simfin.com).
-- A **FRED API key** (free) — provides macro indicators (VIX, T-Bill, Treasury yields). Register at [fred.stlouisfed.org](https://fred.stlouisfed.org/docs/api/api_key.html).
+- A **SimFin API key** (free): provides 10 years of quarterly financial statements for all S&P 500 stocks. Register at [simfin.com](https://simfin.com).
+- A **FRED API key** (free): provides macro indicators (VIX, T-Bill, Treasury yields). Register at [fred.stlouisfed.org](https://fred.stlouisfed.org/docs/api/api_key.html).
 
 ---
 
