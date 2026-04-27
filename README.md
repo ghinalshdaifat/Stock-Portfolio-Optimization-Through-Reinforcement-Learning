@@ -9,7 +9,7 @@ This project trains Reinforcement Learning agents (PPO and SAC) to dynamically a
 1. [Project Structure](#project-structure)
 2. [Prerequisites](#prerequisites)
 3. [Setup](#setup)
-4. [Configuration — What to Change Before Running](#configuration--what-to-change-before-running)
+4. [Configuration: What to Change Before Running](#configuration--what-to-change-before-running)
 5. [Running the Pipeline](#running-the-pipeline)
 6. [Monitoring and Evaluating Results](#monitoring-and-evaluating-results)
 7. [Training Details](#training-details)
