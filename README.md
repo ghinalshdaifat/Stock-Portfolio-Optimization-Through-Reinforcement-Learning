@@ -100,7 +100,7 @@ SimFin downloads its full dataset once and caches it to `SIMFIN_DATA_DIR` — al
 
 ### 3. Update the SLURM scripts
 
-See [Configuration — What to Change Before Running](#configuration--what-to-change-before-running) below.
+See [Configuration: What to Change Before Running](#configuration--what-to-change-before-running) below.
 
 ### 4. Create the conda environment
 
