@@ -1,0 +1,176 @@
+============================================================
+  STEP 1: Data pipeline
+============================================================
+[13:37:42] --- 1. Setup & Configuration ---
+All imports OK.
+Tickers    : ['AAPL', 'MSFT', 'GOOG', 'NVDA', 'META', 'CSCO', 'AMZN', 'TSLA', 'HD', 'MCD', 'SBUX', 'JNJ', 'UNH', 'LLY', 'PFE', 'MRK', 'V', 'MA', 'JPM', 'BAC', 'MS', 'PG', 'KO', 'WMT', 'PEP', 'XOM', 'CVX', 'BA', 'CAT']
+Period     : 2015-01-01 → 2025-12-31
+Window     : 20 days
+Save dir   : /scratch/hy1331/Stock-Portfolio-Optimization-RL/data/saved
+
+[13:37:42] --- 2. Run the Full Pipeline ---
+Running pipeline A — NO quarterly fundamentals (~452 days, recommended for training)...
+Dataset "us-income-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Dataset "us-balance-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Pipeline A done. (21.3s)
+
+Running pipeline B — WITH quarterly fundamentals (~190 days, richer features)...
+Dataset "us-income-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Dataset "us-balance-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Pipeline B done. (8.2s)
+
+Running raw pipeline A (for inspection)...
+Dataset "us-income-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Dataset "us-balance-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Raw pipeline A done. (9.2s)
+
+Running raw pipeline B (for inspection)...
+Dataset "us-income-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Dataset "us-balance-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Raw pipeline B done. (7.8s)
+
+✓ Pipeline A (no fundamentals): 29 tickers | 2467 train days
+✓ Pipeline B (with fundamentals): 24 tickers | 1070 train days
+
+[13:38:28] --- 3. Step Through Pipeline Manually for AAPL ---
+Dataset "us-income-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+Dataset "us-balance-quarterly" on disk (15 days old).
+- Loading from disk ... Done!
+  Market data downloaded. (1.7s)
+  Features engineered. (0.0s)
+  Macro data fetched. (0.6s)
+After feature engineering:
+  rows       : 702
+  NaN count  : 48
+After dropna: 702 rows
+Split result: 453 train | 249 test
+
+[13:38:31] --- 4. Data Summary & NaN Check ---
+Ticker     Total   Train    Test   Features   Obs dim
+----------------------------------------------------
+AAPL        2716    2467     249         20       400
+MSFT        2716    2467     249         20       400
+GOOG        2716    2467     249         20       400
+NVDA        2716    2467     249         20       400
+META        2716    2467     249         20       400
+CSCO        2716    2467     249         20       400
+AMZN        2716    2467     249         20       400
+TSLA        2716    2467     249         20       400
+HD          2716    2467     249         20       400
+MCD         2716    2467     249         20       400
+SBUX        2716    2467     249         20       400
+JNJ         2716    2467     249         20       400
+UNH         2716    2467     249         20       400
+LLY         2716    2467     249         20       400
+PFE         2716    2467     249         20       400
+MRK         2716    2467     249         20       400
+V           2716    2467     249         20       400
+MA          2716    2467     249         20       400
+JPM         2716    2467     249         20       400
+BAC         2716    2467     249         20       400
+MS          2716    2467     249         20       400
+PG          2716    2467     249         20       400
+KO          2716    2467     249         20       400
+WMT         2716    2467     249         20       400
+PEP         2716    2467     249         20       400
+XOM         2716    2467     249         20       400
+CVX         2716    2467     249         20       400
+BA          2716    2467     249         20       400
+CAT         2716    2467     249         20       400
+
+NaN counts per ticker (raw data):
+All clean ✓
+
+[13:38:31] --- 5. Gym Environment Smoke-Test ---
+Running Random Baseline, PPO, and SAC...
+[Random] Return:      -42.73% | Sharpe:  -0.2169 | Max DD:   54.22%
+[PPO] Return:     +717.22% | Sharpe:   0.9544 | Max DD:   45.59%
+[SAC] Return:     +656.96% | Sharpe:   0.9462 | Max DD:   41.21%
+[13:39:45] --- 6. Buy-and-Hold Baseline ---
+Ticker      B&H Final Value   B&H Return
+------------------------------------------
+AAPL     $       112,268.82      +12.27%
+MSFT     $       117,085.35      +17.09%
+GOOG     $       165,317.24      +65.32%
+NVDA     $       135,360.32      +35.36%
+META     $       111,260.35      +11.26%
+CSCO     $       134,090.97      +34.09%
+AMZN     $       105,379.11       +5.38%
+TSLA     $       119,574.71      +19.57%
+HD       $        91,200.23       -8.80%
+MCD      $       107,546.91       +7.55%
+SBUX     $        94,758.21       -5.24%
+JNJ      $       147,769.77      +47.77%
+UNH      $        67,324.87      -32.68%
+LLY      $       139,528.90      +39.53%
+PFE      $       100,506.11       +0.51%
+MRK      $       110,746.78      +10.75%
+V        $       113,047.34      +13.05%
+MA       $       110,945.32      +10.95%
+JPM      $       137,336.37      +37.34%
+BAC      $       127,449.62      +27.45%
+MS       $       147,240.73      +47.24%
+PG       $        88,902.70      -11.10%
+KO       $       116,418.67      +16.42%
+WMT      $       125,295.32      +25.30%
+PEP      $        99,608.28       -0.39%
+XOM      $       116,652.82      +16.65%
+CVX      $       108,412.85       +8.41%
+BA       $       126,877.22      +26.88%
+CAT      $       162,587.03      +62.59%
+[13:39:45] --- 7. Save All Data to CSV ---
+✓ Pipeline A saved to: /scratch/hy1331/Stock-Portfolio-Optimization-RL/data/saved/full
+✓ Pipeline B saved to: /scratch/hy1331/Stock-Portfolio-Optimization-RL/data/saved/fund
+[13:40:11] --- 8. Generating Plots from Notebook ---
+Note: beta updates every trading day via 60-day rolling window vs. SPY.
+      P/E, P/B, revenue growth, D/E update quarterly with earnings releases.
+
+Data export fully completed!
+Data pipeline complete. Data saved to data/saved/
+
+============================================================
+  STEP 2: PPO multi-asset training (500k steps)
+============================================================
+
+======================================================================
+TRAINING CONFIGURATION
+======================================================================
+
+Agent: PPO
+Timesteps: 500,000
+Seed: 42
+
+Environment:
+  Initial Capital: $100,000
+  Transaction Cost: 0.200%
+  Window Size: 20 days
+  Reward Function: all
+  Drawdown Penalty: 0.1
+
+Data:
+  Tickers: 29 assets
+  Directory: data/saved/full
+
+PPO Hyperparameters:
+  learning_rate: 0.0003
+  batch_size: 64
+  n_steps: 2048
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.01
+  device: cuda
+
+======================================================================
+
+Using cuda device
